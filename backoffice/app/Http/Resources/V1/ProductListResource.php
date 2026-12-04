@@ -20,12 +20,17 @@ class ProductListResource extends JsonResource
     {
         $minPrice = $this->variants->min('price') ?? 0;
         $maxPrice = $this->variants->max('price') ?? 0;
-        $compareAt = $this->variants->first()?->compare_at_price;
+        $minVariant = $this->variants->sortBy('price')->first();
+        $compareAt = $minVariant?->compare_at_price;
         $discountPct = ($compareAt && $compareAt > $minPrice) ? (int) round((($compareAt - $minPrice) / $compareAt) * 100) : 0;
 
-        $featured = $this->featured_image_url 
-            ?: ($this->variants->first(fn ($v) => ! empty($v->image_url))?->image_url 
+        $featured = $this->featured_image_url
+            ?: (Product::resolveStorageUrl($this->variants->first(fn ($v) => ! empty($v->image_url))?->image_url)
             ?? 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=900&auto=format&fit=crop&q=80');
+
+        $care = $this->care_instructions
+            ?: $this->fabricSpecification?->care_instructions
+            ?: ($this->specifications['Care'] ?? $this->specifications['Perawatan'] ?? null);
 
         return [
             'id' => $this->id,
@@ -33,12 +38,14 @@ class ProductListResource extends JsonResource
             'slug' => $this->slug,
             'subtitle' => $this->subtitle ?: ($this->fabricSpecification ? "{$this->fabricSpecification->material} • {$this->fabricSpecification->gramasi}" : ''),
             'badge' => $this->badge,
+            'description' => $this->description,
             'rating' => (float) ($this->rating ?? 0.0),
             'review_count' => (int) ($this->review_count ?? 0),
             'sold_count' => (int) ($this->sold_count ?: 0),
             'material' => $this->material ?: $this->fabricSpecification?->material ?: 'Premium Cotton',
             'gsm' => $this->gsm ?: ($this->fabricSpecification?->gramasi ? (int) filter_var($this->fabricSpecification->gramasi, FILTER_SANITIZE_NUMBER_INT) : 300),
             'fit' => $this->fit ?: $this->fabricSpecification?->fit_cutting ?: 'Modern Fit',
+            'care_instructions' => $care,
             'specifications' => $this->fabricSpecification ? $this->fabricSpecification->toProductSpecifications() : ($this->specifications ?: []),
             'category' => [
                 'id' => $this->category?->id,
@@ -80,42 +87,69 @@ class ProductListResource extends JsonResource
     protected function resolveWardrobeMeta(): ?array
     {
         $specs = is_array($this->specifications) ? $this->specifications : [];
-        if (empty($specs['wardrobe_media']) && empty($specs['wardrobe_color_media'])) {
-            return null;
-        }
+        $specMedia = is_array($specs['wardrobe_media'] ?? null) ? $specs['wardrobe_media'] : [];
+        $specColorMedia = is_array($specs['wardrobe_color_media'] ?? null) ? $specs['wardrobe_color_media'] : [];
 
-        $resolveSet = static function (array $set): array {
-            $out = [];
-            foreach (['front', 'back', 'side'] as $angle) {
-                if (isset($set[$angle]) && is_array($set[$angle])) {
-                    $item = $set[$angle];
-                    $url = (string) ($item['url'] ?? '');
-                    if ($url !== '' && ! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
-                        $trimmed = ltrim($url, '/');
-                        $item['url'] = str_starts_with($trimmed, 'storage/') ? asset($trimmed) : asset('storage/'.$trimmed);
-                    }
-                    $out[$angle] = $item;
-                }
-            }
-
-            return $out;
+        $buildAngle = static function (?string $dbUrl, array $fallbackMeta, ?string $defaultUrl): array {
+            $url = $dbUrl ?: Product::resolveStorageUrl($fallbackMeta['url'] ?? null) ?: $defaultUrl ?: '';
+            return [
+                'url' => $url,
+                'width' => (int) ($fallbackMeta['width'] ?? 420),
+                'height' => (int) ($fallbackMeta['height'] ?? 535),
+                'body_width' => (int) ($fallbackMeta['body_width'] ?? 380),
+            ];
         };
 
+        $frontDefault = $this->featured_image_url;
+        $backDefault = $this->back_image_url ?: $frontDefault;
+        $sideDefault = $this->side_image_url ?: $frontDefault;
+
+        $media = [
+            'front' => $buildAngle($frontDefault, $specMedia['front'] ?? [], $frontDefault),
+            'back' => $buildAngle($backDefault, $specMedia['back'] ?? [], $frontDefault),
+            'side' => [
+                'url' => $sideDefault ?: Product::resolveStorageUrl($specMedia['side']['url'] ?? null) ?: $frontDefault ?: '',
+                'width' => (int) ($specMedia['side']['width'] ?? 138),
+                'height' => (int) ($specMedia['side']['height'] ?? 542),
+                'body_width' => (int) ($specMedia['side']['body_width'] ?? 98),
+            ],
+        ];
+
         $colorMedia = [];
-        if (! empty($specs['wardrobe_color_media']) && is_array($specs['wardrobe_color_media'])) {
-            foreach ($specs['wardrobe_color_media'] as $colorKey => $set) {
-                if (is_array($set)) {
-                    $colorMedia[$colorKey] = $resolveSet($set);
-                }
+        foreach ($this->variants as $variant) {
+            $cName = trim((string) ($variant->color_name ?: $this->subtitle ?: 'Default'));
+            $cKey = strtolower(str_replace(' ', '-', $cName));
+            if (isset($colorMedia[$cKey])) {
+                continue;
             }
+
+            $cSpec = is_array($specColorMedia[$cKey] ?? null) ? $specColorMedia[$cKey] : [];
+            $vFront = Product::resolveStorageUrl($variant->image_url) ?: $media['front']['url'];
+            $vBack = Product::resolveStorageUrl($variant->back_image_url) ?: $media['back']['url'] ?: $vFront;
+            $vSide = Product::resolveStorageUrl($variant->side_image_url) ?: $media['side']['url'] ?: $vFront;
+
+            $colorMedia[$cKey] = [
+                'front' => $buildAngle($vFront, $cSpec['front'] ?? ($specMedia['front'] ?? []), $vFront),
+                'back' => $buildAngle($vBack, $cSpec['back'] ?? ($specMedia['back'] ?? []), $vFront),
+                'side' => [
+                    'url' => $vSide ?: Product::resolveStorageUrl($cSpec['side']['url'] ?? null) ?: $vFront,
+                    'width' => (int) ($cSpec['side']['width'] ?? ($specMedia['side']['width'] ?? 138)),
+                    'height' => (int) ($cSpec['side']['height'] ?? ($specMedia['side']['height'] ?? 542)),
+                    'body_width' => (int) ($cSpec['side']['body_width'] ?? ($specMedia['side']['body_width'] ?? 98)),
+                ],
+            ];
         }
 
+        $care = $this->care_instructions
+            ?: $this->fabricSpecification?->care_instructions
+            ?: ($specs['Care'] ?? $specs['Perawatan'] ?? '30° wash');
+
+        $sortOrder = (int) ($this->sort_order > 0 ? $this->sort_order : ($specs['sort_order'] ?? $this->id));
+
         return [
-            'sort_order' => (int) ($specs['sort_order'] ?? $this->id),
-            'care' => (string) ($specs['Care'] ?? $specs['care'] ?? ''),
-            'media' => ! empty($specs['wardrobe_media']) && is_array($specs['wardrobe_media'])
-                ? $resolveSet($specs['wardrobe_media'])
-                : null,
+            'sort_order' => $sortOrder,
+            'care' => (string) $care,
+            'media' => $media,
             'color_media' => $colorMedia,
         ];
     }

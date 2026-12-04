@@ -6,6 +6,7 @@ import { formatHangTagPrice, formatPrice } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import "./desktop-rail.css";
 import { useProductSelection } from "@/hooks/use-product-selection";
+import { useCartStore } from "@/stores/cart-store";
 import type { Product } from "@/types/product";
 
 const K = 0.72;
@@ -154,9 +155,12 @@ export function DesktopRailStorefront({
     [products],
   );
 
+  const triggerAddFeedback = useCartStore((s) => s.triggerAddFeedback);
   const openProduct = openIdx !== null ? products[openIdx] ?? null : null;
   const {
     activeColor,
+    activePrice,
+    activeCompareAtPrice,
     selectColor,
     selectedSize,
     selectSize,
@@ -650,8 +654,32 @@ export function DesktopRailStorefront({
     });
   };
 
-  const handleAddClick = () => {
+  const handleAddClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     const res = addToBag();
+    if (res.ok && res.addedImageUrl && res.addedLabel) {
+      const imgEl = view === "back" ? dBackRef.current : dFrontRef.current;
+      const rect = imgEl?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+      triggerAddFeedback({
+        imageUrl: res.addedImageUrl,
+        label: res.addedLabel,
+        fromRect: {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
+      e.currentTarget.animate(
+        [
+          { transform: "scale(1)" },
+          { transform: "scale(0.97)" },
+          { transform: "scale(1.02)" },
+          { transform: "scale(1)" },
+        ],
+        { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+      return;
+    }
     if (!res.ok && res.reason === "pick_size") {
       sizesRef.current?.animate(
         [
@@ -797,7 +825,14 @@ export function DesktopRailStorefront({
         {captionProduct && (
           <div className={`mlg-caption ${captionSwap ? "mlg-caption-swap" : ""}`}>
             <span>{captionProduct.name}</span>
-            <span className="mlg-cap-price">{formatPrice(captionProduct.price, captionProduct.currency)}</span>
+            <span className="mlg-cap-price">
+              {captionProduct.compareAtPrice && captionProduct.compareAtPrice > captionProduct.price && (
+                <span className="mr-1.5 font-normal text-muted line-through">
+                  {formatPrice(captionProduct.compareAtPrice, captionProduct.currency)}
+                </span>
+              )}
+              {formatPrice(captionProduct.price, captionProduct.currency)}
+            </span>
             {captionProduct.colors.length > 1 && (
               <div className="mlg-cap-swatches" role="group" aria-label="Color options">
                 {captionProduct.colors.map((c) => {
@@ -856,7 +891,14 @@ export function DesktopRailStorefront({
                     No. <b>{pad(openProduct.indexNumber)}</b> /{" "}
                     <span>{pad(products.length)}</span>
                   </span>
-                  <span className="mlg-cl-price">{formatPrice(openProduct.price, openProduct.currency)}</span>
+                  <span className="mlg-cl-price">
+                    {activeCompareAtPrice && activeCompareAtPrice > activePrice && (
+                      <span className="mr-1.5 text-xs font-normal text-muted line-through">
+                        {formatPrice(activeCompareAtPrice, openProduct.currency)}
+                      </span>
+                    )}
+                    {formatPrice(activePrice, openProduct.currency)}
+                  </span>
                 </div>
 
                 <h2 className="mlg-cl-title">{openProduct.name}</h2>
@@ -964,7 +1006,7 @@ export function DesktopRailStorefront({
                 >
                   <span>{addFeedback}</span>
                   <span className="mlg-add-end">
-                    <span>{formatPrice(openProduct.price, openProduct.currency)}</span>
+                    <span>{formatPrice(activePrice, openProduct.currency)}</span>
                     <svg
                       viewBox="0 0 24 24"
                       width="18"

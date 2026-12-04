@@ -291,10 +291,10 @@
                         </div>
                         <select
                             id="prod-fabric-spec"
-                            wire:model="fabric_spec_id"
+                            wire:model.live="fabric_spec_id"
                             class="w-full h-8.5 bg-[#070C1A] border border-[#CBAC70]/40 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70] transition-colors cursor-pointer"
                         >
-                            <option value="">-- Tanpa Template Bahan --</option>
+                            <option value="">-- Kustom / Manual --</option>
                             @foreach($fabricSpecs as $fSpec)
                                 <option value="{{ $fSpec->id }}">{{ $fSpec->name }}</option>
                             @endforeach
@@ -302,7 +302,7 @@
                     </div>
 
                     <!-- Status (2 cols) -->
-                    <div class="col-span-12 sm:col-span-2 space-y-1">
+                    <div class="col-span-6 sm:col-span-2 space-y-1">
                         <label for="prod-status" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
                             Status <span class="text-rose-400">*</span>
                         </label>
@@ -318,8 +318,8 @@
                         </select>
                     </div>
 
-                    <!-- Product Name (4 cols) -->
-                    <div class="col-span-12 sm:col-span-4 space-y-1">
+                    <!-- Product Name (3 cols) -->
+                    <div class="col-span-12 sm:col-span-3 space-y-1">
                         <label for="prod-name" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
                             Nama Produk Busana <span class="text-rose-400">*</span>
                         </label>
@@ -327,7 +327,7 @@
                             type="text"
                             id="prod-name"
                             wire:model="name"
-                            placeholder="misal: Obsidian Heavy Boxy Tee"
+                            placeholder="misal: Heavyweight Tee"
                             class="w-full h-8.5 bg-[#070C1A] border border-slate-700/80 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70]"
                             required
                         >
@@ -335,63 +335,135 @@
                             <p class="text-[10px] text-rose-400">{{ $message }}</p>
                         @enderror
                     </div>
+
+                    <!-- Sort Order (1 col) -->
+                    <div class="col-span-6 sm:col-span-1 space-y-1">
+                        <label for="prod-sort-order" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                            Urutan
+                        </label>
+                        <input
+                            type="number"
+                            id="prod-sort-order"
+                            wire:model="sort_order"
+                            min="0"
+                            placeholder="1"
+                            class="w-full h-8.5 font-mono bg-[#070C1A] border border-slate-700/80 rounded-lg px-2 text-xs text-[#CBAC70] focus:outline-none focus:border-[#CBAC70]"
+                        >
+                    </div>
                 </div>
 
-                <!-- Row 2: Foto Utama & Deskripsi (Symmetric) -->
+                <!-- Row 2: Spesifikasi Storefront (Material, GSM, Fit, Care) -->
+                <div class="grid grid-cols-12 gap-2.5">
+                    <div class="col-span-12 sm:col-span-4 space-y-1">
+                        <label for="prod-material" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                            Bahan (Fabric)
+                        </label>
+                        <input
+                            type="text"
+                            id="prod-material"
+                            wire:model="material"
+                            placeholder="misal: 100% cotton, 280gsm"
+                            class="w-full h-8 bg-[#070C1A] border border-slate-700/80 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70]"
+                        >
+                    </div>
+                    <div class="col-span-4 sm:col-span-2 space-y-1">
+                        <label for="prod-gsm" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                            GSM
+                        </label>
+                        <input
+                            type="number"
+                            id="prod-gsm"
+                            wire:model="gsm"
+                            min="50"
+                            placeholder="280"
+                            class="w-full h-8 font-mono bg-[#070C1A] border border-slate-700/80 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70]"
+                        >
+                    </div>
+                    <div class="col-span-8 sm:col-span-3 space-y-1">
+                        <label for="prod-fit" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                            Fit / Potongan
+                        </label>
+                        <input
+                            type="text"
+                            id="prod-fit"
+                            wire:model="fit"
+                            placeholder="misal: Relaxed / Regular / Boxy"
+                            class="w-full h-8 bg-[#070C1A] border border-slate-700/80 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70]"
+                        >
+                    </div>
+                    <div class="col-span-12 sm:col-span-3 space-y-1">
+                        <label for="prod-care" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                            Perawatan (Care)
+                        </label>
+                        <input
+                            type="text"
+                            id="prod-care"
+                            wire:model="care_instructions"
+                            placeholder="misal: 30° wash, dry flat"
+                            class="w-full h-8 bg-[#070C1A] border border-slate-700/80 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70]"
+                        >
+                    </div>
+                </div>
+
+                <!-- Row 3: 3 Sudut Foto Produk (Depan, Belakang, Samping) & Deskripsi -->
                 <div class="grid grid-cols-12 gap-2.5 items-stretch">
-                    <!-- Foto Utama (5 cols) -->
-                    <div class="col-span-12 sm:col-span-5 p-2 rounded-xl bg-[#070C1A] border border-slate-800 flex items-center gap-2.5">
-                        <!-- Preview Thumbnail with Perfectly Centered Loading Overlay -->
-                        <div class="w-12 h-12 rounded-lg border border-white/20 bg-[#0B132B] overflow-hidden shrink-0 relative flex items-center justify-center" style="position: relative; display: flex; align-items: center; justify-content: center;">
-                            <!-- Loading Spinner Overlay Centered in Middle -->
-                            <div wire:loading.flex wire:target="featured_image_file" style="position: absolute; inset: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: rgba(11, 19, 43, 0.85); z-index: 20;">
-                                <svg class="animate-spin h-5 w-5 text-[#CBAC70]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" style="margin: auto;">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                                </svg>
+                    <!-- Foto Produk 3-Slot (7 cols) -->
+                    <div class="col-span-12 lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        @php
+                            $mainSlots = [
+                                ['label' => 'Foto Depan (Utama)', 'fileProp' => 'featured_image_file', 'urlProp' => 'featured_image', 'fileVal' => $featured_image_file, 'urlVal' => $featured_image],
+                                ['label' => 'Foto Belakang', 'fileProp' => 'back_image_file', 'urlProp' => 'back_image', 'fileVal' => $back_image_file, 'urlVal' => $back_image],
+                                ['label' => 'Foto Samping (Rail)', 'fileProp' => 'side_image_file', 'urlProp' => 'side_image', 'fileVal' => $side_image_file, 'urlVal' => $side_image],
+                            ];
+                        @endphp
+                        @foreach($mainSlots as $slot)
+                            <div class="p-2 rounded-xl bg-[#070C1A] border border-slate-800 flex flex-col gap-1.5">
+                                <span class="text-[9px] font-mono font-bold uppercase tracking-wider text-[#CBAC70]">{{ $slot['label'] }}</span>
+                                <div class="flex items-center gap-2">
+                                    <div class="w-10 h-11 rounded-lg border border-white/20 bg-[#0B132B] overflow-hidden shrink-0 relative flex items-center justify-center">
+                                        <div wire:loading.flex wire:target="{{ $slot['fileProp'] }}" class="absolute inset-0 bg-[#0B132B]/85 items-center justify-center z-20">
+                                            <svg class="animate-spin h-4 w-4 text-[#CBAC70]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                            </svg>
+                                        </div>
+                                        @if($slot['fileVal'])
+                                            <img src="{{ $slot['fileVal']->temporaryUrl() }}" alt="Preview" class="w-full h-full object-contain">
+                                        @elseif($slot['urlVal'])
+                                            <img src="{{ \App\Models\Product::resolveStorageUrl($slot['urlVal']) }}" alt="Media" class="w-full h-full object-contain">
+                                        @else
+                                            <span class="text-[7px] text-slate-500 font-mono">Kosong</span>
+                                        @endif
+                                    </div>
+                                    <div class="flex-1 min-w-0 space-y-1">
+                                        <label class="cursor-pointer block">
+                                            <input type="file" wire:model="{{ $slot['fileProp'] }}" accept="image/*" class="hidden">
+                                            <span class="inline-flex items-center justify-center px-2 py-1 rounded-md bg-[#CBAC70]/15 hover:bg-[#CBAC70]/25 border border-[#CBAC70]/40 text-[#CBAC70] text-[9px] font-bold transition-colors w-full">
+                                                Upload
+                                            </span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            wire:model="{{ $slot['urlProp'] }}"
+                                            placeholder="Path / URL..."
+                                            class="w-full h-6 bg-[#0B132B] border border-slate-700/80 rounded px-1.5 text-[9px] text-slate-300 focus:outline-none focus:border-[#CBAC70]"
+                                        >
+                                    </div>
+                                </div>
                             </div>
-
-                            @if($featured_image_file)
-                                <img src="{{ $featured_image_file->temporaryUrl() }}" alt="Preview" class="w-full h-full object-cover">
-                            @elseif($featured_image)
-                                <img src="{{ str_starts_with($featured_image, 'http') ? $featured_image : asset('storage/'.$featured_image) }}" alt="Featured" class="w-full h-full object-cover">
-                            @else
-                                <span class="text-[8px] text-slate-500 font-mono">No Image</span>
-                            @endif
-                        </div>
-
-                        <!-- Upload Actions -->
-                        <div class="flex-1 space-y-1">
-                            <label class="cursor-pointer block">
-                                <input type="file" wire:model="featured_image_file" accept="image/*" class="hidden">
-                                <span class="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[#CBAC70]/15 hover:bg-[#CBAC70]/25 border border-[#CBAC70]/40 text-[#CBAC70] text-[10px] font-bold transition-colors w-full">
-                                    <svg wire:loading.remove wire:target="featured_image_file" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                                    </svg>
-                                    <svg wire:loading wire:target="featured_image_file" class="animate-spin w-3 h-3 text-[#CBAC70]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                                    </svg>
-                                    <span wire:loading.remove wire:target="featured_image_file">Upload Foto Perangkat</span>
-                                    <span wire:loading wire:target="featured_image_file" class="animate-pulse">Mengunggah...</span>
-                                </span>
-                            </label>
-                            <input
-                                type="text"
-                                wire:model="featured_image"
-                                placeholder="Atau link URL gambar..."
-                                class="w-full h-6 bg-[#0B132B] border border-slate-700/80 rounded px-1.5 text-[9px] text-slate-300 focus:outline-none focus:border-[#CBAC70]"
-                            >
-                        </div>
+                        @endforeach
                     </div>
 
-                    <!-- Deskripsi Produk (7 cols) -->
-                    <div class="col-span-12 sm:col-span-7 flex flex-col">
+                    <!-- Deskripsi Produk (5 cols) -->
+                    <div class="col-span-12 lg:col-span-5 flex flex-col">
+                        <label for="prod-description" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 mb-1">
+                            Deskripsi Produk (Tampil di Storefront)
+                        </label>
                         <textarea
                             id="prod-description"
                             wire:model="description"
-                            rows="2"
-                            placeholder="Deskripsi singkat busana (material kain, fitting, instruksi pencucian)..."
+                            rows="3"
+                            placeholder="Deskripsi singkat busana (karakter kain, siluet, detail jahitan)..."
                             class="w-full flex-1 bg-[#070C1A] border border-slate-700/80 rounded-xl p-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[#CBAC70] transition-colors resize-none"
                         ></textarea>
                     </div>
@@ -415,14 +487,14 @@
                                 wire:click="$set('sizeType', 'letter')"
                                 class="px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer {{ $sizeType === 'letter' ? 'bg-[#CBAC70] text-[#0B132B] shadow-xs' : 'text-slate-400 hover:text-slate-200' }}"
                             >
-                                Abjad (S-XL)
+                                Abjad (XS-XL)
                             </button>
                             <button
                                 type="button"
                                 wire:click="$set('sizeType', 'numeric')"
                                 class="px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer {{ $sizeType === 'numeric' ? 'bg-[#CBAC70] text-[#0B132B] shadow-xs' : 'text-slate-400 hover:text-slate-200' }}"
                             >
-                                Nomor (28-38)
+                                Nomor (28-40)
                             </button>
                         </div>
 
@@ -433,7 +505,7 @@
                                 wire:click="generateStandardSizes"
                                 class="px-2.5 py-1 rounded-lg border border-[#CBAC70]/40 bg-[#CBAC70]/10 hover:bg-[#CBAC70]/20 text-[#CBAC70] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                             >
-                                + Quick S, M, L, XL
+                                + Quick XS, S, M, L, XL
                             </button>
                         @else
                             <button
@@ -441,7 +513,7 @@
                                 wire:click="generateNumberSizes"
                                 class="px-2.5 py-1 rounded-lg border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                             >
-                                + Quick 28, 30, 32, 34
+                                + Quick 28, 30, 32, 34, 36
                             </button>
                         @endif
 
@@ -502,6 +574,7 @@
                                         class="w-full h-8 bg-[#0B132B] border border-slate-700/80 rounded-lg px-2 text-xs text-slate-200 focus:outline-none focus:border-[#CBAC70] cursor-pointer"
                                     >
                                         @if($sizeType === 'letter')
+                                            <option value="XS">XS</option>
                                             <option value="S">S</option>
                                             <option value="M">M</option>
                                             <option value="L">L</option>
@@ -519,48 +592,37 @@
                                             <option value="34">34</option>
                                             <option value="36">36</option>
                                             <option value="38">38</option>
+                                            <option value="40">40</option>
                                         @endif
                                     </select>
                                 </div>
 
-                                <!-- Foto Varian Upload with Loading Indicator (4 cols) -->
-                                <div class="col-span-6 sm:col-span-4">
-                                    <label class="block text-[9px] font-mono text-slate-400 font-bold uppercase mb-0.5">Foto Varian Warna</label>
-                                    <div class="flex items-center gap-1.5 h-8">
-                                        <!-- Thumbnail Box with Perfectly Centered Loading Overlay -->
-                                        <div class="w-8 h-8 rounded-lg border border-white/20 bg-[#0B132B] overflow-hidden shrink-0 relative flex items-center justify-center" style="position: relative; display: flex; align-items: center; justify-content: center;">
-                                            <!-- Spinner Overlay Centered in Middle -->
-                                            <div wire:loading.flex wire:target="variant_image_files.{{ $index }}" style="position: absolute; inset: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: rgba(11, 19, 43, 0.85); z-index: 20;">
-                                                <svg class="animate-spin h-4 w-4 text-[#CBAC70]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" style="margin: auto;">
-                                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                                                </svg>
-                                            </div>
-
-                                            @if(isset($variant_image_files[$index]) && is_object($variant_image_files[$index]))
-                                                <img src="{{ $variant_image_files[$index]->temporaryUrl() }}" alt="" class="w-full h-full object-cover">
-                                            @elseif(!empty($variant['image_url']))
-                                                <img src="{{ str_starts_with($variant['image_url'], 'http') ? $variant['image_url'] : asset('storage/'.$variant['image_url']) }}" alt="" class="w-full h-full object-cover">
-                                            @else
-                                                <span class="text-[7px] text-slate-500 font-mono">No Pic</span>
-                                            @endif
-                                        </div>
-
-                                        <!-- Upload File Button with Loading Indicator -->
-                                        <label class="flex-1 cursor-pointer">
-                                            <input type="file" wire:model="variant_image_files.{{ $index }}" accept="image/*" class="hidden">
-                                            <span class="flex items-center justify-center gap-1 h-8 px-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-medium transition-colors w-full">
-                                                <svg wire:loading.remove wire:target="variant_image_files.{{ $index }}" class="w-3.5 h-3.5 text-[#CBAC70]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                                </svg>
-                                                <svg wire:loading wire:target="variant_image_files.{{ $index }}" class="animate-spin w-3.5 h-3.5 text-[#CBAC70]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                                                </svg>
-                                                <span wire:loading.remove wire:target="variant_image_files.{{ $index }}">Pilih Foto</span>
-                                                <span wire:loading wire:target="variant_image_files.{{ $index }}" class="text-[#CBAC70] animate-pulse">Mengunggah...</span>
-                                            </span>
-                                        </label>
+                                <!-- Foto Varian Warna: Depan, Belakang, Samping (4 cols) -->
+                                <div class="col-span-12 sm:col-span-4">
+                                    <label class="block text-[9px] font-mono text-slate-400 font-bold uppercase mb-0.5">Foto Warna (Depan · Belakang · Samping)</label>
+                                    <div class="grid grid-cols-3 gap-1.5">
+                                        @php
+                                            $varSlots = [
+                                                ['short' => 'Depan', 'fileArr' => 'variant_image_files', 'fileVal' => $variant_image_files[$index] ?? null, 'field' => 'image_url', 'val' => $variant['image_url'] ?? ''],
+                                                ['short' => 'Belakang', 'fileArr' => 'variant_back_image_files', 'fileVal' => $variant_back_image_files[$index] ?? null, 'field' => 'back_image_url', 'val' => $variant['back_image_url'] ?? ''],
+                                                ['short' => 'Samping', 'fileArr' => 'variant_side_image_files', 'fileVal' => $variant_side_image_files[$index] ?? null, 'field' => 'side_image_url', 'val' => $variant['side_image_url'] ?? ''],
+                                            ];
+                                        @endphp
+                                        @foreach($varSlots as $vs)
+                                            <label class="flex items-center gap-1 h-8 px-1.5 rounded-lg border border-slate-700 bg-[#0B132B] hover:border-[#CBAC70]/60 cursor-pointer overflow-hidden" title="Upload Foto {{ $vs['short'] }}">
+                                                <input type="file" wire:model="{{ $vs['fileArr'] }}.{{ $index }}" accept="image/*" class="hidden">
+                                                <div class="w-5 h-5 rounded bg-slate-800 shrink-0 overflow-hidden flex items-center justify-center relative">
+                                                    @if(is_object($vs['fileVal']))
+                                                        <img src="{{ $vs['fileVal']->temporaryUrl() }}" alt="" class="w-full h-full object-contain">
+                                                    @elseif(!empty($vs['val']))
+                                                        <img src="{{ \App\Models\Product::resolveStorageUrl($vs['val']) }}" alt="" class="w-full h-full object-contain">
+                                                    @else
+                                                        <span class="text-[7px] text-slate-500">+</span>
+                                                    @endif
+                                                </div>
+                                                <span class="text-[9px] text-slate-300 truncate">{{ $vs['short'] }}</span>
+                                            </label>
+                                        @endforeach
                                     </div>
                                 </div>
                             </div>
@@ -619,9 +681,12 @@
                                 <div class="col-span-12 sm:col-span-3">
                                     <div class="flex items-center justify-between mb-0.5">
                                         <label class="text-[9px] font-mono text-slate-400 font-bold uppercase">Harga Coret</label>
-                                        @if(!empty($variant['compare_at_price']))
-                                            <span class="text-[9px] font-mono text-slate-400 line-through">
-                                                Rp {{ number_format((int) $variant['compare_at_price'], 0, ',', '.') }}
+                                        @if(!empty($variant['compare_at_price']) && (int) $variant['compare_at_price'] > (int) ($variant['price'] ?? 0))
+                                            @php
+                                                $discPct = round((((int) $variant['compare_at_price'] - (int) ($variant['price'] ?? 0)) / (int) $variant['compare_at_price']) * 100);
+                                            @endphp
+                                            <span class="text-[9px] font-mono text-emerald-400 font-bold">
+                                                -{{ $discPct }}%
                                             </span>
                                         @endif
                                     </div>

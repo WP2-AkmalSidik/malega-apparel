@@ -71,7 +71,30 @@ class CreateProductAction
             }
 
             $fabricSpec = ! empty($data['fabric_spec_id']) ? \App\Models\FabricSpecification::find($data['fabric_spec_id']) : null;
-            $specifications = $fabricSpec ? $fabricSpec->toProductSpecifications() : ($data['specifications'] ?? null);
+            $baseSpecs = is_array($data['specifications'] ?? null) ? $data['specifications'] : [];
+            $specifications = $fabricSpec
+                ? array_merge($baseSpecs, $fabricSpec->toProductSpecifications())
+                : ($baseSpecs ?: null);
+
+            $normalizePath = static function (?string $path): ?string {
+                if (! $path) {
+                    return null;
+                }
+                $trimmed = trim($path);
+                if ($trimmed === '') {
+                    return null;
+                }
+                if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+                    return $trimmed;
+                }
+
+                return preg_replace('#^/?storage/#', '', ltrim($trimmed, '/'));
+            };
+
+            $material = ! empty($data['material']) ? trim((string) $data['material']) : ($fabricSpec?->material ?? null);
+            $gsm = ! empty($data['gsm']) ? (int) $data['gsm'] : ($fabricSpec?->gramasi ? (int) filter_var($fabricSpec->gramasi, FILTER_SANITIZE_NUMBER_INT) : null);
+            $fit = ! empty($data['fit']) ? trim((string) $data['fit']) : ($fabricSpec?->fit_cutting ?? null);
+            $care = ! empty($data['care_instructions']) ? trim((string) $data['care_instructions']) : ($fabricSpec?->care_instructions ?? null);
 
             $product = Product::create([
                 'category_id' => $data['category_id'],
@@ -79,9 +102,16 @@ class CreateProductAction
                 'name' => $data['name'],
                 'slug' => $slug,
                 'description' => $data['description'] ?? null,
+                'material' => $material,
+                'gsm' => $gsm ?: null,
+                'fit' => $fit,
+                'care_instructions' => $care,
                 'specifications' => $specifications,
                 'status' => $data['status'] ?? ProductStatus::Active,
-                'featured_image' => $data['featured_image'] ?? null,
+                'sort_order' => (int) ($data['sort_order'] ?? 0),
+                'featured_image' => $normalizePath($data['featured_image'] ?? null),
+                'back_image' => $normalizePath($data['back_image'] ?? null),
+                'side_image' => $normalizePath($data['side_image'] ?? null),
             ]);
 
             if (! empty($data['collection_ids'])) {
@@ -95,7 +125,9 @@ class CreateProductAction
                     'color_name' => ! empty($variantData['color_name']) ? trim($variantData['color_name']) : null,
                     'color_hex' => ! empty($variantData['color_hex']) ? trim($variantData['color_hex']) : null,
                     'size' => ! empty($variantData['size']) ? trim($variantData['size']) : null,
-                    'image_url' => ! empty($variantData['image_url']) ? trim($variantData['image_url']) : null,
+                    'image_url' => $normalizePath($variantData['image_url'] ?? null),
+                    'back_image_url' => $normalizePath($variantData['back_image_url'] ?? null),
+                    'side_image_url' => $normalizePath($variantData['side_image_url'] ?? null),
                     'price' => (int) $variantData['price'],
                     'compare_at_price' => ! empty($variantData['compare_at_price']) ? (int) $variantData['compare_at_price'] : null,
                     'cost_price' => ! empty($variantData['cost_price']) ? (int) $variantData['cost_price'] : null,

@@ -26,6 +26,8 @@ class ProductVariant extends Model
         'color_hex',
         'size',
         'image_url',
+        'back_image_url',
+        'side_image_url',
         'price',
         'compare_at_price',
         'cost_price',

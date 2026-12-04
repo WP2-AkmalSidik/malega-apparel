@@ -11,7 +11,6 @@ import type {
   ProductVariant,
   SizeCode,
 } from "@/types/product";
-import { STANDARD_SIZES } from "@/types/product";
 
 interface BackofficeMediaNode {
   url?: string;
@@ -34,9 +33,12 @@ interface BackofficeVariantDto {
     name?: string;
     hex?: string;
     image?: string | null;
+    back_image?: string | null;
+    side_image?: string | null;
   };
   size?: string;
   price: number;
+  compare_at_price?: number | null;
   available_stock?: number;
   is_in_stock?: boolean;
 }
@@ -49,6 +51,7 @@ export interface BackofficeProductDto {
   description?: string | null;
   material?: string | null;
   fit?: string | null;
+  care_instructions?: string | null;
   specifications?: Record<string, unknown> | null;
   category?: {
     id?: number;
@@ -59,6 +62,8 @@ export interface BackofficeProductDto {
   price?: {
     min?: number;
     max?: number;
+    compare_at?: number | null;
+    discount_percentage?: number;
   };
   variants?: BackofficeVariantDto[];
   wardrobe_meta?: {
@@ -135,12 +140,29 @@ function mapCategory(slug?: string): Product["category"] {
   return "tees";
 }
 
+const LETTER_SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "ALL SIZE"];
+
 function normalizeSize(rawSize?: string): SizeCode {
-  const upper = (rawSize ?? "M").toUpperCase();
-  if ((STANDARD_SIZES as readonly string[]).includes(upper)) {
-    return upper as SizeCode;
-  }
-  return "M";
+  const trimmed = (rawSize ?? "M").trim();
+  if (!trimmed) return "M";
+  if (/^\d+$/.test(trimmed)) return trimmed;
+  if (trimmed.toLowerCase() === "all size") return "All Size";
+  return trimmed.toUpperCase();
+}
+
+function compareSizes(a: string, b: string): number {
+  const aNum = /^\d+$/.test(a);
+  const bNum = /^\d+$/.test(b);
+  if (aNum && bNum) return Number(a) - Number(b);
+  if (aNum) return 1;
+  if (bNum) return -1;
+
+  const aIdx = LETTER_SIZE_ORDER.indexOf(a.toUpperCase());
+  const bIdx = LETTER_SIZE_ORDER.indexOf(b.toUpperCase());
+  if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+  if (aIdx !== -1) return -1;
+  if (bIdx !== -1) return 1;
+  return a.localeCompare(b);
 }
 
 function isBackofficeProduct(
@@ -188,21 +210,23 @@ function mapBackofficeProductToDomain(dto: BackofficeProductDto): Product {
 
       const mappedVariants: ProductVariant[] = group.map((v) => {
         const stockQty = Number(v.available_stock ?? 0);
+        const vPrice = Number(v.price);
+        const vCompare = v.compare_at_price ? Number(v.compare_at_price) : undefined;
         return {
           variantId: Number(v.id),
           sku: v.sku,
           size: normalizeSize(v.size),
           stockQty,
           isAvailable: stockQty > 0,
-          priceOverride: Number(v.price) !== basePrice ? Number(v.price) : undefined,
+          priceOverride: vPrice !== basePrice ? vPrice : undefined,
+          compareAtPrice: vCompare && vCompare > vPrice ? vCompare : undefined,
         };
       });
 
-      // Keep standard XS-XL order
-      mappedVariants.sort(
-        (a, b) =>
-          STANDARD_SIZES.indexOf(a.size) - STANDARD_SIZES.indexOf(b.size),
-      );
+      // Keep letter sizes (XS..XXXL) and numeric sizes (28..40) cleanly ordered
+      mappedVariants.sort((a, b) => compareSizes(a.size, b.size));
+
+      const colorCompare = mappedVariants.find((v) => v.compareAtPrice)?.compareAtPrice;
 
       colors.push({
         colorId,
@@ -211,12 +235,19 @@ function mapBackofficeProductToDomain(dto: BackofficeProductDto): Product {
         images: normalizeMediaSet(colorMedia, colorImageFallback),
         variants: mappedVariants,
         hasAvailableStock: mappedVariants.some((v) => v.isAvailable),
+        compareAtPrice: colorCompare,
       });
     }
   }
 
   const primary = colors[0];
   const sortOrder = Number(meta?.sort_order ?? specs.sort_order ?? dto.id ?? 99);
+  const rawCompareAt = dto.price?.compare_at ? Number(dto.price.compare_at) : primary.compareAtPrice;
+  const compareAtPrice = rawCompareAt && rawCompareAt > basePrice ? rawCompareAt : undefined;
+  const discountPercentage =
+    compareAtPrice && compareAtPrice > basePrice
+      ? Math.round(((compareAtPrice - basePrice) / compareAtPrice) * 100)
+      : undefined;
 
   return {
     id: String(dto.id),
@@ -225,14 +256,16 @@ function mapBackofficeProductToDomain(dto: BackofficeProductDto): Product {
     name: dto.name,
     description: dto.description || "",
     price: basePrice,
+    compareAtPrice,
+    discountPercentage,
     currency: "IDR",
     colorName: primary.colorName,
     swatchHex: primary.swatchHex,
     category: mapCategory(dto.category?.slug),
     specs: {
-      fabric: String(specs.Fabric ?? dto.material ?? "100% cotton"),
-      fit: String(specs.Fit ?? dto.fit ?? "Regular"),
-      care: String(meta?.care ?? specs.Care ?? "30° wash"),
+      fabric: String(dto.material ?? specs.Fabric ?? specs.Material ?? "100% cotton"),
+      fit: String(dto.fit ?? specs.Fit ?? specs.Cutting ?? "Regular"),
+      care: String(dto.care_instructions ?? meta?.care ?? specs.Care ?? specs.Perawatan ?? "30° wash"),
     },
     images: primary.images,
     variants: primary.variants,

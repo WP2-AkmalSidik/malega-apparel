@@ -13,15 +13,32 @@ export interface CartItem {
   colorName: string;
   size: SizeCode;
   unitPrice: number;
+  compareAtPrice?: number;
   currency?: "USD" | "IDR";
   imageUrl: string;
   quantity: number;
 }
 
+export interface FlyToBagEvent {
+  id: number;
+  imageUrl: string;
+  label: string;
+  fromRect?: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null;
+}
+
 interface CartState {
   items: CartItem[];
   isDrawerOpen: boolean;
+  lastAddedAt: number;
+  flyEvent: FlyToBagEvent | null;
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
+  triggerAddFeedback: (payload: Omit<FlyToBagEvent, "id">) => void;
+  clearFlyEvent: (id: number) => void;
   updateQuantity: (sku: string, quantity: number) => void;
   removeItem: (sku: string) => void;
   clearCart: () => void;
@@ -34,6 +51,8 @@ export const useCartStore = create<CartState>()(
     (set) => ({
       items: [],
       isDrawerOpen: false,
+      lastAddedAt: 0,
+      flyEvent: null,
       addItem: (incoming, quantity = 1) =>
         set((state) => {
           const existing = state.items.find((i) => i.sku === incoming.sku);
@@ -44,12 +63,26 @@ export const useCartStore = create<CartState>()(
                   ? { ...i, quantity: i.quantity + quantity }
                   : i,
               ),
+              lastAddedAt: Date.now(),
             };
           }
           return {
             items: [...state.items, { ...incoming, quantity }],
+            lastAddedAt: Date.now(),
           };
         }),
+      triggerAddFeedback: (payload) =>
+        set({
+          flyEvent: {
+            ...payload,
+            id: Date.now() + Math.floor(Math.random() * 1000),
+          },
+          lastAddedAt: Date.now(),
+        }),
+      clearFlyEvent: (id) =>
+        set((state) =>
+          state.flyEvent?.id === id ? { flyEvent: null } : state,
+        ),
       updateQuantity: (sku, quantity) =>
         set((state) => ({
           items:

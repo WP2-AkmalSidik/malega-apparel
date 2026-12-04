@@ -73,7 +73,7 @@ class ProductController extends Controller
             ),
             'sold', 'popular' => $query->orderByDesc('sold_count')->latest('id'),
             'rating' => $query->orderByDesc('rating')->latest('id'),
-            default => $query->latest('id'),
+            default => $query->orderByRaw('CASE WHEN sort_order > 0 THEN sort_order ELSE 999999 END ASC')->latest('id'),
         };
 
         if ($request->filled('limit')) {

@@ -2,7 +2,12 @@
 
 import { useCallback, useState } from "react";
 import { useCartStore } from "@/stores/cart-store";
-import type { Product, ProductColorOption, SizeCode } from "@/types/product";
+import type {
+  Product,
+  ProductColorOption,
+  ProductVariant,
+  SizeCode,
+} from "@/types/product";
 
 export type GarmentView = "front" | "back";
 
@@ -42,6 +47,20 @@ export function useProductSelection(
     product?.colors[0] ??
     null;
 
+  const activeVariant: ProductVariant | null =
+    (selectedSize
+      ? activeColor?.variants.find((v) => v.size === selectedSize)
+      : null) ??
+    activeColor?.variants.find((v) => v.isAvailable) ??
+    activeColor?.variants[0] ??
+    null;
+
+  const activePrice = activeVariant?.priceOverride ?? product?.price ?? 0;
+  const activeCompareAtPrice =
+    activeVariant?.compareAtPrice ??
+    activeColor?.compareAtPrice ??
+    product?.compareAtPrice;
+
   const selectColor = useCallback(
     (nextColorId: string) => {
       if (!product) return;
@@ -75,6 +94,8 @@ export function useProductSelection(
   const addToBag = useCallback((): {
     ok: boolean;
     reason?: "no_product" | "pick_size" | "out_of_stock";
+    addedImageUrl?: string;
+    addedLabel?: string;
   } => {
     if (!product || !activeColor) return { ok: false, reason: "no_product" };
 
@@ -89,6 +110,10 @@ export function useProductSelection(
       return { ok: false, reason: "out_of_stock" };
     }
 
+    const unitPrice = variant.priceOverride ?? product.price;
+    const compareAtPrice =
+      variant.compareAtPrice ?? activeColor.compareAtPrice ?? product.compareAtPrice;
+
     addItem({
       productId: product.id,
       variantId: variant.variantId,
@@ -97,17 +122,26 @@ export function useProductSelection(
       name: product.name,
       colorName: activeColor.colorName,
       size: variant.size,
-      unitPrice: variant.priceOverride ?? product.price,
+      unitPrice,
+      compareAtPrice,
       currency: product.currency,
       imageUrl: activeColor.images.front.url,
     });
 
+    const label = `${product.name} (${activeColor.colorName} · ${variant.size})`;
     setAddFeedback(`Added: ${activeColor.colorName} · ${variant.size}`);
-    return { ok: true };
+    return {
+      ok: true,
+      addedImageUrl: activeColor.images.front.url,
+      addedLabel: label,
+    };
   }, [activeColor, addItem, product, selectedSize]);
 
   return {
     activeColor,
+    activeVariant,
+    activePrice,
+    activeCompareAtPrice,
     selectColor,
     selectedSize,
     selectSize,

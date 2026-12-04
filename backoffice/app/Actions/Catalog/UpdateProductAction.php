@@ -57,12 +57,49 @@ class UpdateProductAction
                 $data['slug'] = $slug;
             }
 
+            $normalizePath = static function (?string $path): ?string {
+                if (! $path) {
+                    return null;
+                }
+                $trimmed = trim($path);
+                if ($trimmed === '') {
+                    return null;
+                }
+                if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+                    return $trimmed;
+                }
+
+                return preg_replace('#^/?storage/#', '', ltrim($trimmed, '/'));
+            };
+
             $productData = array_diff_key($data, array_flip(['collection_ids', 'variants']));
-            
+
+            foreach (['featured_image', 'back_image', 'side_image'] as $imgCol) {
+                if (array_key_exists($imgCol, $productData)) {
+                    $productData[$imgCol] = $normalizePath($productData[$imgCol]);
+                }
+            }
+
             if (array_key_exists('fabric_spec_id', $productData)) {
                 $fabricSpec = $productData['fabric_spec_id'] ? \App\Models\FabricSpecification::find($productData['fabric_spec_id']) : null;
                 if ($fabricSpec) {
-                    $productData['specifications'] = $fabricSpec->toProductSpecifications();
+                    $existingSpecs = is_array($product->specifications) ? $product->specifications : [];
+                    $productData['specifications'] = array_merge($existingSpecs, $fabricSpec->toProductSpecifications());
+                    if (empty($productData['material'])) {
+                        $productData['material'] = $fabricSpec->material;
+                    }
+                    if (empty($productData['fit'])) {
+                        $productData['fit'] = $fabricSpec->fit_cutting;
+                    }
+                    if (empty($productData['care_instructions'])) {
+                        $productData['care_instructions'] = $fabricSpec->care_instructions;
+                    }
+                    if (empty($productData['gsm']) && $fabricSpec->gramasi) {
+                        $parsedGsm = (int) filter_var($fabricSpec->gramasi, FILTER_SANITIZE_NUMBER_INT);
+                        if ($parsedGsm > 0) {
+                            $productData['gsm'] = $parsedGsm;
+                        }
+                    }
                 }
             }
 
@@ -89,22 +126,26 @@ class UpdateProductAction
                         ]);
                     }
 
+                    $variantFields = [
+                        'sku' => $sku,
+                        'title' => $variantData['title'] ?? 'Standard Variant',
+                        'color_name' => ! empty($variantData['color_name']) ? trim($variantData['color_name']) : null,
+                        'color_hex' => ! empty($variantData['color_hex']) ? trim($variantData['color_hex']) : null,
+                        'size' => ! empty($variantData['size']) ? trim($variantData['size']) : null,
+                        'image_url' => $normalizePath($variantData['image_url'] ?? null),
+                        'back_image_url' => $normalizePath($variantData['back_image_url'] ?? null),
+                        'side_image_url' => $normalizePath($variantData['side_image_url'] ?? null),
+                        'price' => (int) $variantData['price'],
+                        'compare_at_price' => ! empty($variantData['compare_at_price']) ? (int) $variantData['compare_at_price'] : null,
+                        'cost_price' => ! empty($variantData['cost_price']) ? (int) $variantData['cost_price'] : null,
+                        'weight_grams' => ! empty($variantData['weight_grams']) ? (int) $variantData['weight_grams'] : 250,
+                        'is_active' => $variantData['is_active'] ?? true,
+                    ];
+
                     if (! empty($variantData['id'])) {
                         $variant = ProductVariant::where('product_id', $product->id)->find($variantData['id']);
                         if ($variant) {
-                            $variant->update([
-                                'sku' => $sku,
-                                'title' => $variantData['title'] ?? 'Standard Variant',
-                                'color_name' => ! empty($variantData['color_name']) ? trim($variantData['color_name']) : null,
-                                'color_hex' => ! empty($variantData['color_hex']) ? trim($variantData['color_hex']) : null,
-                                'size' => ! empty($variantData['size']) ? trim($variantData['size']) : null,
-                                'image_url' => ! empty($variantData['image_url']) ? trim($variantData['image_url']) : null,
-                                'price' => (int) $variantData['price'],
-                                'compare_at_price' => ! empty($variantData['compare_at_price']) ? (int) $variantData['compare_at_price'] : null,
-                                'cost_price' => ! empty($variantData['cost_price']) ? (int) $variantData['cost_price'] : null,
-                                'weight_grams' => ! empty($variantData['weight_grams']) ? (int) $variantData['weight_grams'] : 250,
-                                'is_active' => $variantData['is_active'] ?? true,
-                            ]);
+                            $variant->update($variantFields);
                             $keptVariantIds[] = $variant->id;
 
                             // Ensure inventory item exists
@@ -114,19 +155,7 @@ class UpdateProductAction
                             );
                         }
                     } else {
-                        $newVariant = $product->variants()->create([
-                            'sku' => $sku,
-                            'title' => $variantData['title'] ?? 'Standard Variant',
-                            'color_name' => ! empty($variantData['color_name']) ? trim($variantData['color_name']) : null,
-                            'color_hex' => ! empty($variantData['color_hex']) ? trim($variantData['color_hex']) : null,
-                            'size' => ! empty($variantData['size']) ? trim($variantData['size']) : null,
-                            'image_url' => ! empty($variantData['image_url']) ? trim($variantData['image_url']) : null,
-                            'price' => (int) $variantData['price'],
-                            'compare_at_price' => ! empty($variantData['compare_at_price']) ? (int) $variantData['compare_at_price'] : null,
-                            'cost_price' => ! empty($variantData['cost_price']) ? (int) $variantData['cost_price'] : null,
-                            'weight_grams' => ! empty($variantData['weight_grams']) ? (int) $variantData['weight_grams'] : 250,
-                            'is_active' => $variantData['is_active'] ?? true,
-                        ]);
+                        $newVariant = $product->variants()->create($variantFields);
                         $keptVariantIds[] = $newVariant->id;
 
                         // Initialize inventory item for new variant

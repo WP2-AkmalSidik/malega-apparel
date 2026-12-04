@@ -34,12 +34,9 @@ class ProductVariantResource extends JsonResource
         }
 
         $colorName = $this->color_name ?: ($this->product?->subtitle ?: 'Obsidian Navy');
-        $rawImage = $this->image_url ?: $this->product?->featured_image_url;
-        $resolvedImage = $rawImage;
-        if ($rawImage && ! str_starts_with($rawImage, 'http://') && ! str_starts_with($rawImage, 'https://')) {
-            $trimmed = ltrim($rawImage, '/');
-            $resolvedImage = str_starts_with($trimmed, 'storage/') ? asset($trimmed) : asset('storage/'.$trimmed);
-        }
+        $resolvedFront = \App\Models\Product::resolveStorageUrl($this->image_url) ?: $this->product?->featured_image_url;
+        $resolvedBack = \App\Models\Product::resolveStorageUrl($this->back_image_url) ?: $this->product?->back_image_url ?: $resolvedFront;
+        $resolvedSide = \App\Models\Product::resolveStorageUrl($this->side_image_url) ?: $this->product?->side_image_url ?: $resolvedFront;
 
         return [
             'id' => $this->id,
@@ -48,7 +45,9 @@ class ProductVariantResource extends JsonResource
             'color' => [
                 'name' => $colorName,
                 'hex' => $this->color_hex ?: '#0B132B',
-                'image' => $resolvedImage,
+                'image' => $resolvedFront,
+                'back_image' => $resolvedBack,
+                'side_image' => $resolvedSide,
             ],
             'size' => $size,
             'price' => (int) $this->price,

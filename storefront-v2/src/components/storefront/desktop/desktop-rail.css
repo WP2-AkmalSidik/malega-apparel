@@ -641,14 +641,16 @@
 
 .mlg-sizes {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 26px;
 }
 
 .mlg-size {
-  width: 46px;
+  min-width: 46px;
   height: 46px;
-  border-radius: 50%;
+  padding: 0 12px;
+  border-radius: 999px;
   border: 1px solid #d3cdc1;
   background: transparent;
   font-size: 13px;

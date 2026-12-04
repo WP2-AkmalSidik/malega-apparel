@@ -347,7 +347,14 @@ export function MobileStorefront({ products }: MobileStorefrontProps) {
           </div>
 
           <h1 className="mlg-m-caption-title">{activeProduct.name}</h1>
-          <p className="mlg-m-caption-price">{formatPrice(activeProduct.price, activeProduct.currency)}</p>
+          <p className="mlg-m-caption-price">
+            {activeProduct.compareAtPrice && activeProduct.compareAtPrice > activeProduct.price && (
+              <span className="mr-1.5 font-normal text-muted line-through">
+                {formatPrice(activeProduct.compareAtPrice, activeProduct.currency)}
+              </span>
+            )}
+            {formatPrice(activeProduct.price, activeProduct.currency)}
+          </p>
 
           {activeProduct.colors.length > 1 && (
             <div

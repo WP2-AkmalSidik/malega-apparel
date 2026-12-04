@@ -316,6 +316,7 @@ class WardrobeCatalogSeeder extends Seeder
                         'material' => $item['material'],
                         'gsm' => $item['gsm'],
                         'fit' => $item['fit'],
+                        'care_instructions' => $item['care'],
                         'origin' => 'Bandung, Indonesia',
                         'features' => [$item['material'], "Fit: {$item['fit']}", "Care: {$item['care']}"],
                         'specifications' => [
@@ -327,7 +328,10 @@ class WardrobeCatalogSeeder extends Seeder
                             'wardrobe_color_media' => $colorMediaMap,
                         ],
                         'status' => ProductStatus::Active,
+                        'sort_order' => $item['sort_order'],
                         'featured_image' => $item['featured_image'],
+                        'back_image' => $primaryColor['media']['back']['url'],
+                        'side_image' => $primaryColor['media']['side']['url'],
                     ]
                 );
 
@@ -353,6 +357,9 @@ class WardrobeCatalogSeeder extends Seeder
                         $sku = "{$color['sku_prefix']}-{$size}";
                         $stockQty = in_array($size, $color['sold_out'], true) ? 0 : (8 + $idx * 3);
 
+                        $hasPromo = in_array($item['sort_order'], [1, 2, 6], true);
+                        $compareAt = $hasPromo ? (int) (ceil(($item['price_idr'] * 1.18) / 1000) * 1000) : null;
+
                         $variant = ProductVariant::updateOrCreate(
                             ['sku' => $sku],
                             [
@@ -362,8 +369,10 @@ class WardrobeCatalogSeeder extends Seeder
                                 'color_hex' => $color['hex'],
                                 'size' => $size,
                                 'image_url' => $color['media']['front']['url'],
+                                'back_image_url' => $color['media']['back']['url'],
+                                'side_image_url' => $color['media']['side']['url'],
                                 'price' => $item['price_idr'],
-                                'compare_at_price' => (int) round($item['price_idr'] * 1.15),
+                                'compare_at_price' => $compareAt,
                                 'cost_price' => (int) round($item['price_idr'] * 0.45),
                                 'weight_grams' => 350,
                                 'is_active' => true,

@@ -1,6 +1,6 @@
-export type SizeCode = "XS" | "S" | "M" | "L" | "XL";
+export type SizeCode = string;
 
-export const STANDARD_SIZES: readonly SizeCode[] = ["XS", "S", "M", "L", "XL"];
+export const STANDARD_SIZES: readonly string[] = ["XS", "S", "M", "L", "XL"];
 
 export interface ProductImageAsset {
   url: string;
@@ -17,6 +17,7 @@ export interface ProductVariant {
   stockQty: number;
   isAvailable: boolean;
   priceOverride?: number;
+  compareAtPrice?: number;
 }
 
 export interface ProductColorOption {
@@ -30,6 +31,7 @@ export interface ProductColorOption {
   };
   variants: ProductVariant[];
   hasAvailableStock: boolean;
+  compareAtPrice?: number;
 }
 
 export interface Product {
@@ -39,6 +41,8 @@ export interface Product {
   name: string;
   description: string;
   price: number;
+  compareAtPrice?: number;
+  discountPercentage?: number;
   currency: "USD" | "IDR";
   colorName: string;
   swatchHex: string;
@@ -83,6 +87,7 @@ export interface ApiSkuDto {
   size: SizeCode;
   stock_qty: number;
   price_override?: number;
+  compare_at_price?: number;
 }
 
 export interface ApiColorOptionDto {

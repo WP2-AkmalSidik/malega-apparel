@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { AddToBagFeedback } from "@/components/shared/add-to-bag-feedback";
 import { CartDrawer } from "@/components/shared/cart-drawer";
 import { useCartStore } from "@/stores/cart-store";
 
@@ -77,6 +78,7 @@ export function StorefrontHeader({
               View Bag
             </Link>
             <button
+              id="mlg-header-bag-btn"
               type="button"
               onClick={openDrawer}
               className="flex items-center gap-2 rounded-full border border-gold/45 bg-white/5 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-wall transition-all hover:border-gold hover:bg-gold/15"
@@ -122,6 +124,7 @@ export function StorefrontHeader({
         </div>
       </header>
       <CartDrawer />
+      <AddToBagFeedback />
     </>
   );
 }

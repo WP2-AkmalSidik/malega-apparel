@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPrice } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { useProductSelection } from "@/hooks/use-product-selection";
+import { useCartStore } from "@/stores/cart-store";
 import type { Product } from "@/types/product";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -30,8 +31,11 @@ export function MobileProductSheet({
   onPrev,
   onNext,
 }: MobileProductSheetProps) {
+  const triggerAddFeedback = useCartStore((s) => s.triggerAddFeedback);
   const {
     activeColor,
+    activePrice,
+    activeCompareAtPrice,
     selectColor,
     selectedSize,
     selectSize,
@@ -58,6 +62,7 @@ export function MobileProductSheet({
   const backdropRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const sizesRef = useRef<HTMLDivElement>(null);
   const swipeStartXRef = useRef<number | null>(null);
   const dragYRef = useRef<{
@@ -108,8 +113,31 @@ export function MobileProductSheet({
     };
   }, [triggerClose]);
 
-  const handleAddClick = () => {
+  const handleAddClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     const res = addToBag();
+    if (res.ok && res.addedImageUrl && res.addedLabel) {
+      const rect = stageRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+      triggerAddFeedback({
+        imageUrl: res.addedImageUrl,
+        label: res.addedLabel,
+        fromRect: {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
+      e.currentTarget.animate(
+        [
+          { transform: "scale(1)" },
+          { transform: "scale(0.97)" },
+          { transform: "scale(1.02)" },
+          { transform: "scale(1)" },
+        ],
+        { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+      return;
+    }
     if (!res.ok && res.reason === "pick_size") {
       sizesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       sizesRef.current?.animate(
@@ -231,6 +259,7 @@ export function MobileProductSheet({
 
         <div className="mlg-m-sheet-scroll">
           <div
+            ref={stageRef}
             className="mlg-m-stage"
             onTouchStart={(e) => {
               swipeStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -297,6 +326,16 @@ export function MobileProductSheet({
             <h2 id="mlg-m-sheet-title" className="mlg-m-info-title">
               {product.name}
             </h2>
+            {activeCompareAtPrice && activeCompareAtPrice > activePrice && (
+              <p className="mb-1.5 font-mono text-xs text-muted">
+                <span className="mr-2 line-through">
+                  {formatPrice(activeCompareAtPrice, product.currency)}
+                </span>
+                <span className="font-semibold text-gold-deep">
+                  {formatPrice(activePrice, product.currency)}
+                </span>
+              </p>
+            )}
             <p className="mlg-m-info-desc">{product.description}</p>
 
             <div className="mlg-m-controls-row">
@@ -402,7 +441,7 @@ export function MobileProductSheet({
           >
             <span>{addFeedback}</span>
             <span className="mlg-m-add-end">
-              <span>{formatPrice(product.price, product.currency)}</span>
+              <span>{formatPrice(activePrice, product.currency)}</span>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path
                   d="M5 12h13M13 6l6 6-6 6"

@@ -32,9 +32,10 @@ class ProductDetailResource extends JsonResource
             'review_count' => (int) ($this->review_count ?: 0),
             'sold_count' => (int) ($this->sold_count ?: 0),
             'description' => $this->description,
-            'material' => $this->material,
+            'material' => $this->material ?: $this->fabricSpecification?->material,
             'gsm' => $this->gsm,
-            'fit' => $this->fit,
+            'fit' => $this->fit ?: $this->fabricSpecification?->fit_cutting,
+            'care_instructions' => $this->care_instructions ?: $this->fabricSpecification?->care_instructions,
             'features' => $this->features ?: [],
             'specifications' => $this->fabricSpecification ? $this->fabricSpecification->toProductSpecifications() : ($this->specifications ?: []),
             'fabric_specification' => $this->fabricSpecification ? [

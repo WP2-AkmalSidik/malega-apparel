@@ -34,11 +34,15 @@ class Product extends Model
         'material',
         'gsm',
         'fit',
+        'care_instructions',
         'origin',
         'features',
         'specifications',
         'status',
+        'sort_order',
         'featured_image',
+        'back_image',
+        'side_image',
     ];
 
     /**
@@ -54,6 +58,7 @@ class Product extends Model
             'review_count' => 'integer',
             'sold_count' => 'integer',
             'gsm' => 'integer',
+            'sort_order' => 'integer',
             'features' => 'array',
             'specifications' => 'array',
         ];
@@ -207,21 +212,48 @@ class Product extends Model
     }
 
     /**
-     * Featured Image full URL accessor.
+     * Resolve relative or external image URL cleanly.
+     */
+    public static function resolveStorageUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+        $trimmed = ltrim($path, '/');
+
+        return str_starts_with($trimmed, 'storage/') ? asset($trimmed) : asset('storage/'.$trimmed);
+    }
+
+    /**
+     * Featured Image (Front) full URL accessor.
      */
     protected function featuredImageUrl(): Attribute
     {
         return Attribute::make(
-            get: function () {
-                if (! $this->featured_image) {
-                    return null;
-                }
-                if (str_starts_with($this->featured_image, 'http://') || str_starts_with($this->featured_image, 'https://')) {
-                    return $this->featured_image;
-                }
+            get: fn () => self::resolveStorageUrl($this->featured_image)
+        );
+    }
 
-                return asset('storage/'.$this->featured_image);
-            }
+    /**
+     * Back Image full URL accessor.
+     */
+    protected function backImageUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => self::resolveStorageUrl($this->back_image)
+        );
+    }
+
+    /**
+     * Side / Rail Image full URL accessor.
+     */
+    protected function sideImageUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => self::resolveStorageUrl($this->side_image)
         );
     }
 
