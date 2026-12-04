@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatPrice, formatPriceNumber, getCurrencySymbol } from "@/lib/format";
+import { formatHangTagPrice, formatPrice } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { MobileProductSheet } from "@/components/storefront/mobile/mobile-product-sheet";
 import "./mobile-storefront.css";
@@ -318,8 +318,7 @@ export function MobileStorefront({ products }: MobileStorefrontProps) {
                         No. {pad(product.indexNumber)}
                       </span>
                       <span className="mlg-m-tag-price">
-                        <sup>{getCurrencySymbol(product.currency)}</sup>
-                        {formatPriceNumber(product.price, product.currency)}
+                        {formatHangTagPrice(product.price, product.currency)}
                       </span>
                       <span className="mlg-m-tag-meta">
                         {pColor.colorName}

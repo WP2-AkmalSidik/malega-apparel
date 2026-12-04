@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Raw <img> elements are required for direct 3D CSS transforms and WAAPI flight measurements. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatPrice, formatPriceNumber, getCurrencySymbol } from "@/lib/format";
+import { formatHangTagPrice, formatPrice } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import "./desktop-rail.css";
 import { useProductSelection } from "@/hooks/use-product-selection";
@@ -779,8 +779,7 @@ export function DesktopRailStorefront({
                             No. {pad(p.indexNumber)}
                           </span>
                           <span className="mlg-card-price">
-                            <sup>{getCurrencySymbol(p.currency)}</sup>
-                            {formatPriceNumber(p.price, p.currency)}
+                            {formatHangTagPrice(p.price, p.currency)}
                           </span>
                           <span className="mlg-card-meta">
                             {pColor.colorName}

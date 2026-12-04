@@ -231,11 +231,11 @@
 .mlg-card-price {
   font-family: var(--font-mono);
   font-weight: 600;
-  font-size: 15px;
+  font-size: 12.5px;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   padding: 4px 0;
-  width: 38px;
+  width: 42px;
   text-align: center;
   border-top: 1px dashed #cfcac0;
   border-bottom: 1px dashed #cfcac0;

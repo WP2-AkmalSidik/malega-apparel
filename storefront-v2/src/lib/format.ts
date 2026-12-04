@@ -25,3 +25,20 @@ export function formatPrice(
   const num = formatPriceNumber(amount, currency);
   return currency === "IDR" ? `Rp ${num}` : `$${num}`;
 }
+
+export function formatHangTagPrice(
+  amount: number,
+  currency: SupportedCurrency = "IDR",
+): string {
+  if (currency === "IDR") {
+    if (amount >= 1000) {
+      const inThousands = amount / 1000;
+      const formatted = Number.isInteger(inThousands)
+        ? String(inThousands)
+        : inThousands.toFixed(1).replace(/\.0$/, "");
+      return `${formatted}k`;
+    }
+    return String(Math.round(amount));
+  }
+  return `$${formatPriceNumber(amount, currency)}`;
+}
