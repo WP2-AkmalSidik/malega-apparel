@@ -16,10 +16,10 @@ import {
 } from "@/data/indonesia-shipping";
 import { formatPrice } from "@/lib/format";
 import {
-  GIFT_BOX_FEE,
-  INSURANCE_FEE,
-  isValidIndonesianPhone,
-} from "@/lib/order-builder";
+  FALLBACK_CHECKOUT_SETTINGS,
+  useCheckoutSettings,
+} from "@/hooks/use-checkout-settings";
+import { isValidIndonesianPhone } from "@/lib/order-builder";
 import { orderService } from "@/services/order-service";
 import { useCartStore } from "@/stores/cart-store";
 import { useOrderStore } from "@/stores/order-store";
@@ -98,6 +98,7 @@ export function CheckoutView() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const settings = useCheckoutSettings() ?? FALLBACK_CHECKOUT_SETTINGS;
   const safeItems = mounted ? items : [];
   const activeCurrency = safeItems[0]?.currency ?? "IDR";
   const totalQty = safeItems.reduce((sum, it) => sum + it.quantity, 0);
@@ -122,6 +123,7 @@ export function CheckoutView() {
       province,
       afterDiscount,
       totalQty,
+      settings.free_shipping_threshold,
     ],
     queryFn: () =>
       orderService.getShippingRates({
@@ -130,6 +132,7 @@ export function CheckoutView() {
         province,
         subtotalAfterDiscount: afterDiscount,
         items: safeItems,
+        freeShippingThreshold: settings.free_shipping_threshold,
       }),
     enabled: mounted && safeItems.length > 0,
     staleTime: 60_000,
@@ -148,9 +151,19 @@ export function CheckoutView() {
     liveCouriers && liveCouriers.length > 0
       ? selectedCourierObj.baseCost
       : calculateCourierCost(effectiveCourierCode, province, afterDiscount);
-  const insuranceCost = useInsurance ? INSURANCE_FEE : 0;
-  const giftBoxCost = useGiftBox ? GIFT_BOX_FEE : 0;
-  const total = afterDiscount + shippingCost + insuranceCost + giftBoxCost + 1000;
+  const insuranceCost =
+    settings.insurance_enabled && useInsurance ? settings.insurance_fee : 0;
+  const giftBoxCost =
+    settings.gift_box_enabled && useGiftBox ? settings.gift_box_fee : 0;
+  const codFee =
+    settings.cod_enabled && selectedDuitkuCode === "COD" ? settings.cod_fee : 0;
+  const serviceFee = settings.service_fee + codFee;
+  const taxCost =
+    settings.tax_percentage > 0
+      ? Math.round((afterDiscount * settings.tax_percentage) / 100)
+      : 0;
+  const total =
+    afterDiscount + shippingCost + insuranceCost + giftBoxCost + serviceFee + taxCost;
 
   const { data: livePaymentGroups } = useQuery({
     queryKey: ["payment-methods", total],
@@ -159,7 +172,7 @@ export function CheckoutView() {
     staleTime: 120_000,
   });
 
-  const paymentGroups =
+  const rawPaymentGroups =
     livePaymentGroups && livePaymentGroups.length > 0
       ? livePaymentGroups
       : PAYMENT_CHANNELS.map((group) => ({
@@ -192,6 +205,9 @@ export function CheckoutView() {
             fee: 0,
           })),
         }));
+  const paymentGroups = settings.cod_enabled
+    ? rawPaymentGroups
+    : rawPaymentGroups.filter((g) => g.category !== "cod");
 
   useEffect(() => {
     const code = initialPromo.trim().toUpperCase();
@@ -337,8 +353,8 @@ export function CheckoutView() {
         duitkuCode: paymentChannelObj?.duitkuCode ?? selectedDuitkuCode,
         paymentChannelLabel: paymentChannelObj?.label ?? paymentChannel,
         promoCode: appliedPromo,
-        useInsurance,
-        useGiftBox,
+        useInsurance: settings.insurance_enabled && useInsurance,
+        useGiftBox: settings.gift_box_enabled && useGiftBox,
         items: safeItems,
         returnUrl,
       });
@@ -717,37 +733,47 @@ export function CheckoutView() {
                 </div>
 
                 {/* Add-ons: Insurance & Gift Box */}
-                <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-dashed border-ink/15 pt-4 sm:grid-cols-2">
-                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-ink/12 bg-wall px-3.5 py-2.5">
-                    <span className="flex items-center gap-2.5 text-xs font-medium text-ink">
-                      <input
-                        type="checkbox"
-                        checked={useInsurance}
-                        onChange={(e) => setUseInsurance(e.target.checked)}
-                        className="h-4 w-4 accent-gold-deep"
-                      />
-                      <span>Asuransi Pengiriman</span>
-                    </span>
-                    <span className="font-mono text-xs text-muted">
-                      +{formatPrice(INSURANCE_FEE, activeCurrency)}
-                    </span>
-                  </label>
+                {(settings.insurance_enabled || settings.gift_box_enabled) && (
+                  <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-dashed border-ink/15 pt-4 sm:grid-cols-2">
+                    {settings.insurance_enabled && (
+                      <label className="flex cursor-pointer items-center justify-between rounded-xl border border-ink/12 bg-wall px-3.5 py-2.5">
+                        <span className="flex items-center gap-2.5 text-xs font-medium text-ink">
+                          <input
+                            type="checkbox"
+                            checked={useInsurance}
+                            onChange={(e) => setUseInsurance(e.target.checked)}
+                            className="h-4 w-4 accent-gold-deep"
+                          />
+                          <span>Asuransi Pengiriman</span>
+                        </span>
+                        <span className="font-mono text-xs text-muted">
+                          {settings.insurance_fee === 0
+                            ? "Gratis"
+                            : `+${formatPrice(settings.insurance_fee, activeCurrency)}`}
+                        </span>
+                      </label>
+                    )}
 
-                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-ink/12 bg-wall px-3.5 py-2.5">
-                    <span className="flex items-center gap-2.5 text-xs font-medium text-ink">
-                      <input
-                        type="checkbox"
-                        checked={useGiftBox}
-                        onChange={(e) => setUseGiftBox(e.target.checked)}
-                        className="h-4 w-4 accent-gold-deep"
-                      />
-                      <span>Exclusive Malega Hardbox</span>
-                    </span>
-                    <span className="font-mono text-xs text-muted">
-                      +{formatPrice(GIFT_BOX_FEE, activeCurrency)}
-                    </span>
-                  </label>
-                </div>
+                    {settings.gift_box_enabled && (
+                      <label className="flex cursor-pointer items-center justify-between rounded-xl border border-ink/12 bg-wall px-3.5 py-2.5">
+                        <span className="flex items-center gap-2.5 text-xs font-medium text-ink">
+                          <input
+                            type="checkbox"
+                            checked={useGiftBox}
+                            onChange={(e) => setUseGiftBox(e.target.checked)}
+                            className="h-4 w-4 accent-gold-deep"
+                          />
+                          <span>Exclusive Malega Hardbox</span>
+                        </span>
+                        <span className="font-mono text-xs text-muted">
+                          {settings.gift_box_fee === 0
+                            ? "Gratis"
+                            : `+${formatPrice(settings.gift_box_fee, activeCurrency)}`}
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                )}
               </section>
 
               {/* 4. Metode Pembayaran */}
@@ -914,10 +940,18 @@ export function CheckoutView() {
                       <dd className="font-mono text-ink">{formatPrice(giftBoxCost, activeCurrency)}</dd>
                     </div>
                   )}
-                  <div className="flex justify-between">
-                    <dt className="text-muted">Biaya Layanan</dt>
-                    <dd className="font-mono text-ink">{formatPrice(1000, activeCurrency)}</dd>
-                  </div>
+                  {serviceFee > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted">Biaya Layanan</dt>
+                      <dd className="font-mono text-ink">{formatPrice(serviceFee, activeCurrency)}</dd>
+                    </div>
+                  )}
+                  {taxCost > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted">Pajak / PPN ({settings.tax_percentage}%)</dt>
+                      <dd className="font-mono text-ink">{formatPrice(taxCost, activeCurrency)}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t border-dashed border-ink/15 pt-3 text-base font-semibold text-ink">
                     <dt>Total Tagihan</dt>
                     <dd className="font-mono text-lg">{formatPrice(total, activeCurrency)}</dd>
@@ -956,7 +990,7 @@ export function CheckoutView() {
               {submitting ? "Memproses..." : `Bayar Sekarang (${totalQty})`}
             </span>
             <span className="flex h-9 items-center gap-2 rounded-full bg-gold px-4 font-mono text-xs font-semibold text-ink">
-              <span>${total}</span>
+              <span>{formatPrice(total, activeCurrency)}</span>
               <span>&rarr;</span>
             </span>
           </button>

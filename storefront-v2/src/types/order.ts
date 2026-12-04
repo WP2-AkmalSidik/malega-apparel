@@ -71,9 +71,24 @@ export interface OrderPricing {
   discount: number;
   promoCode?: string | null;
   shippingCost: number;
+  serviceFee?: number;
   insuranceCost: number;
   giftBoxCost: number;
+  taxCost?: number;
   total: number;
+}
+
+export interface CheckoutFeeSettings {
+  service_fee: number;
+  insurance_fee: number;
+  insurance_enabled: boolean;
+  gift_box_fee: number;
+  gift_box_enabled: boolean;
+  free_shipping_threshold: number;
+  default_shipping_fee: number;
+  tax_percentage: number;
+  cod_fee: number;
+  cod_enabled: boolean;
 }
 
 export interface OrderRecord {

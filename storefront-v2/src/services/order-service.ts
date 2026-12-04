@@ -11,6 +11,7 @@ import {
 import { apiFetch } from "@/services/api-client";
 import type { CartItem } from "@/stores/cart-store";
 import type {
+  CheckoutFeeSettings,
   CourierCode,
   CourierOption,
   IndonesianShippingAddress,
@@ -19,6 +20,19 @@ import type {
   PaymentChannel,
   ShippingStageKey,
 } from "@/types/order";
+
+export const DEFAULT_CHECKOUT_SETTINGS: CheckoutFeeSettings = {
+  service_fee: 1000,
+  insurance_fee: 10000,
+  insurance_enabled: true,
+  gift_box_fee: 15000,
+  gift_box_enabled: true,
+  free_shipping_threshold: 500000,
+  default_shipping_fee: 15000,
+  tax_percentage: 0,
+  cod_fee: 0,
+  cod_enabled: true,
+};
 
 export interface BackofficeShippingRateDto {
   id: string;
@@ -65,6 +79,8 @@ export interface BackofficeOrderResourceDto {
     discount_total: number;
     shipping_total: number;
     service_fee: number;
+    insurance_fee?: number;
+    gift_box_fee?: number;
     tax_total: number;
     grand_total: number;
   };
@@ -308,8 +324,10 @@ export function mapBackofficeOrderToRecord(
       discount: dto.pricing.discount_total,
       promoCode: null,
       shippingCost: dto.pricing.shipping_total,
-      insuranceCost: 0,
-      giftBoxCost: 0,
+      serviceFee: dto.pricing.service_fee ?? 0,
+      insuranceCost: dto.pricing.insurance_fee ?? 0,
+      giftBoxCost: dto.pricing.gift_box_fee ?? 0,
+      taxCost: dto.pricing.tax_total ?? 0,
       total: dto.pricing.grand_total,
     },
     timeline,
@@ -317,12 +335,52 @@ export function mapBackofficeOrderToRecord(
 }
 
 export const orderService = {
+  async getCheckoutSettings(): Promise<CheckoutFeeSettings> {
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        data?: Partial<CheckoutFeeSettings> | null;
+      }>("/settings/checkout");
+      if (res?.success && res.data && typeof res.data === "object") {
+        return {
+          service_fee: Number(res.data.service_fee ?? DEFAULT_CHECKOUT_SETTINGS.service_fee),
+          insurance_fee: Number(res.data.insurance_fee ?? DEFAULT_CHECKOUT_SETTINGS.insurance_fee),
+          insurance_enabled: Boolean(
+            res.data.insurance_enabled ?? DEFAULT_CHECKOUT_SETTINGS.insurance_enabled,
+          ),
+          gift_box_fee: Number(res.data.gift_box_fee ?? DEFAULT_CHECKOUT_SETTINGS.gift_box_fee),
+          gift_box_enabled: Boolean(
+            res.data.gift_box_enabled ?? DEFAULT_CHECKOUT_SETTINGS.gift_box_enabled,
+          ),
+          free_shipping_threshold: Number(
+            res.data.free_shipping_threshold ??
+              DEFAULT_CHECKOUT_SETTINGS.free_shipping_threshold,
+          ),
+          default_shipping_fee: Number(
+            res.data.default_shipping_fee ?? DEFAULT_CHECKOUT_SETTINGS.default_shipping_fee,
+          ),
+          tax_percentage: Number(
+            res.data.tax_percentage ?? DEFAULT_CHECKOUT_SETTINGS.tax_percentage,
+          ),
+          cod_fee: Number(res.data.cod_fee ?? DEFAULT_CHECKOUT_SETTINGS.cod_fee),
+          cod_enabled: Boolean(
+            res.data.cod_enabled ?? DEFAULT_CHECKOUT_SETTINGS.cod_enabled,
+          ),
+        };
+      }
+    } catch {
+      // Fallback to defaults if Backoffice is unreachable
+    }
+    return { ...DEFAULT_CHECKOUT_SETTINGS };
+  },
+
   async getShippingRates(params: {
     postalCode: string;
     city: string;
     province: string;
     subtotalAfterDiscount: number;
     items: CartItem[];
+    freeShippingThreshold?: number;
   }): Promise<CourierOption[]> {
     try {
       const res = await apiFetch<{
@@ -370,15 +428,26 @@ export const orderService = {
       // Fallback to local IDR-scaled shipping table if Biteship/Backoffice is unreachable
     }
 
-    return COURIER_OPTIONS.map((opt) => ({
-      ...opt,
-      id: `local-${opt.code}`,
-      baseCost: calculateCourierCost(
-        opt.code,
-        params.province,
-        params.subtotalAfterDiscount,
-      ),
-    }));
+    return COURIER_OPTIONS.map((opt) => {
+      const freeThreshold = params.freeShippingThreshold ?? 500000;
+      const isFree =
+        freeThreshold > 0 &&
+        params.subtotalAfterDiscount >= freeThreshold &&
+        (opt.code === "jne_reg" ||
+          opt.code === "sicepat_reg" ||
+          opt.code === "jnt_ez");
+      return {
+        ...opt,
+        id: `local-${opt.code}`,
+        baseCost: isFree
+          ? 0
+          : calculateCourierCost(
+              opt.code,
+              params.province,
+              params.subtotalAfterDiscount,
+            ),
+      };
+    });
   },
 
   async getPaymentMethods(amount: number): Promise<PaymentChannelGroup[]> {
@@ -556,6 +625,8 @@ export const orderService = {
           1000 +
           (params.useInsurance ? INSURANCE_FEE : 0) +
           (params.useGiftBox ? GIFT_BOX_FEE : 0),
+        use_insurance: params.useInsurance,
+        use_gift_box: params.useGiftBox,
         voucher_code: params.promoCode || undefined,
         return_url: params.returnUrl || undefined,
         notes:

@@ -48,6 +48,8 @@ class StorefrontCheckoutRequest extends FormRequest
 
             'shipping_total' => ['nullable', 'integer', 'min:0'],
             'service_fee' => ['nullable', 'integer', 'min:0'],
+            'use_insurance' => ['nullable', 'boolean'],
+            'use_gift_box' => ['nullable', 'boolean'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
             'voucher_codes' => ['nullable', 'array'],
             'voucher_codes.*' => ['string', 'max:50'],

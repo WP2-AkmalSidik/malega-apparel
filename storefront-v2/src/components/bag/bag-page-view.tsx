@@ -4,13 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { formatPrice } from "@/lib/format";
+import { useCheckoutSettings } from "@/hooks/use-checkout-settings";
 import { orderService } from "@/services/order-service";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import { useCartStore } from "@/stores/cart-store";
 
-const FREE_SHIPPING_THRESHOLD = 500000;
-const SHIPPING_FEE = 15000;
 const emptySubscribe = () => () => {};
 
 export function BagPageView() {
@@ -18,6 +17,9 @@ export function BagPageView() {
   const updateQuantity = useCartStore((s) => s.updateQuantity);
   const removeItem = useCartStore((s) => s.removeItem);
   const clearCart = useCartStore((s) => s.clearCart);
+  const settings = useCheckoutSettings();
+  const freeShippingThreshold = settings?.free_shipping_threshold ?? 500000;
+  const shippingFee = settings?.default_shipping_fee ?? 15000;
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -40,14 +42,15 @@ export function BagPageView() {
   const discount = appliedPromo ? discountAmount : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
   const shipping =
-    discountedSubtotal === 0 || discountedSubtotal >= FREE_SHIPPING_THRESHOLD
+    discountedSubtotal === 0 ||
+    (freeShippingThreshold > 0 && discountedSubtotal >= freeShippingThreshold)
       ? 0
-      : SHIPPING_FEE;
+      : shippingFee;
   const total = discountedSubtotal + shipping;
-  const remainingForFreeShipping = Math.max(
-    0,
-    FREE_SHIPPING_THRESHOLD - discountedSubtotal,
-  );
+  const remainingForFreeShipping =
+    freeShippingThreshold > 0
+      ? Math.max(0, freeShippingThreshold - discountedSubtotal)
+      : 0;
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +59,7 @@ export function BagPageView() {
     const res = await orderService.validateVoucher({
       code,
       subtotal,
-      shippingCost: SHIPPING_FEE,
+      shippingCost: shippingFee,
     });
     if (res.valid) {
       setAppliedPromo(code);
@@ -133,35 +136,37 @@ export function BagPageView() {
                 </button>
               </div>
 
-              <div className="mb-5 rounded-2xl border border-gold-deep/30 bg-wall-highlight/80 px-4 py-3">
-                <div className="flex items-center justify-between gap-2 font-mono text-xs">
-                  <span className="text-muted">
-                    {remainingForFreeShipping === 0
-                      ? "Complimentary regular shipping unlocked"
-                      : `Add ${formatPrice(remainingForFreeShipping, activeCurrency)} more for complimentary shipping`}
-                  </span>
-                  <span className="font-semibold text-gold-deep">
-                    {Math.min(
-                      100,
-                      Math.round(
-                        (discountedSubtotal / FREE_SHIPPING_THRESHOLD) * 100,
-                      ),
-                    )}
-                    %
-                  </span>
-                </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink/10">
-                  <div
-                    className="h-full rounded-full bg-gold transition-all duration-300"
-                    style={{
-                      width: `${Math.min(
+              {freeShippingThreshold > 0 && (
+                <div className="mb-5 rounded-2xl border border-gold-deep/30 bg-wall-highlight/80 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2 font-mono text-xs">
+                    <span className="text-muted">
+                      {remainingForFreeShipping === 0
+                        ? "Complimentary regular shipping unlocked"
+                        : `Add ${formatPrice(remainingForFreeShipping, activeCurrency)} more for complimentary shipping`}
+                    </span>
+                    <span className="font-semibold text-gold-deep">
+                      {Math.min(
                         100,
-                        (discountedSubtotal / FREE_SHIPPING_THRESHOLD) * 100,
-                      )}%`,
-                    }}
-                  />
+                        Math.round(
+                          (discountedSubtotal / freeShippingThreshold) * 100,
+                        ),
+                      )}
+                      %
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink/10">
+                    <div
+                      className="h-full rounded-full bg-gold transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (discountedSubtotal / freeShippingThreshold) * 100,
+                        )}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <ul className="space-y-4">
                 {safeItems.map((item) => (

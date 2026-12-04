@@ -111,6 +111,30 @@ class DuitkuService
             ];
         }
 
+        if ($order->insurance_fee > 0) {
+            $itemDetails[] = [
+                'name' => 'Asuransi Pengiriman',
+                'price' => (int) $order->insurance_fee,
+                'quantity' => 1,
+            ];
+        }
+
+        if ($order->gift_box_fee > 0) {
+            $itemDetails[] = [
+                'name' => 'Kemasan Eksklusif Malega Hardbox',
+                'price' => (int) $order->gift_box_fee,
+                'quantity' => 1,
+            ];
+        }
+
+        if ($order->tax_total > 0) {
+            $itemDetails[] = [
+                'name' => 'Pajak / PPN',
+                'price' => (int) $order->tax_total,
+                'quantity' => 1,
+            ];
+        }
+
         $payload = [
             'merchantCode' => $this->merchantCode,
             'paymentAmount' => $paymentAmount,

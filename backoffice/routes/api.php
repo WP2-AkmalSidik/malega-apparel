@@ -57,4 +57,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('/vouchers/validate', [\App\Http\Controllers\Api\V1\VoucherController::class, 'validateCode'])->name('vouchers.validate')->middleware('throttle:30,1');
     Route::get('/vouchers/public', [\App\Http\Controllers\Api\V1\VoucherController::class, 'publicList'])->name('vouchers.public');
     Route::get('/membership-tiers', [\App\Http\Controllers\Api\V1\MembershipTierController::class, 'index'])->name('membership-tiers.index');
+
+    // 7. Storefront Dynamic Checkout Settings
+    Route::get('/settings/checkout', [\App\Http\Controllers\Api\V1\SettingController::class, 'checkout'])->name('settings.checkout');
 });

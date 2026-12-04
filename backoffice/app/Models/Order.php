@@ -33,6 +33,8 @@ class Order extends Model
         'discount_total',
         'shipping_total',
         'service_fee',
+        'insurance_fee',
+        'gift_box_fee',
         'tax_total',
         'grand_total',
         'notes',
@@ -53,6 +55,8 @@ class Order extends Model
             'discount_total' => 'integer',
             'shipping_total' => 'integer',
             'service_fee' => 'integer',
+            'insurance_fee' => 'integer',
+            'gift_box_fee' => 'integer',
             'tax_total' => 'integer',
             'grand_total' => 'integer',
         ];

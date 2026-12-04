@@ -494,7 +494,7 @@ export function OrderTrackingView() {
                     </div>
                     {order.pricing.insuranceCost > 0 && (
                       <div className="flex justify-between">
-                        <dt className="text-muted">Asuransi</dt>
+                        <dt className="text-muted">Asuransi Pengiriman</dt>
                         <dd className="font-mono text-ink">
                           {formatPrice(order.pricing.insuranceCost, "IDR")}
                         </dd>
@@ -505,6 +505,22 @@ export function OrderTrackingView() {
                         <dt className="text-muted">Malega Hardbox</dt>
                         <dd className="font-mono text-ink">
                           {formatPrice(order.pricing.giftBoxCost, "IDR")}
+                        </dd>
+                      </div>
+                    )}
+                    {(order.pricing.serviceFee ?? 0) > 0 && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Biaya Layanan</dt>
+                        <dd className="font-mono text-ink">
+                          {formatPrice(order.pricing.serviceFee ?? 0, "IDR")}
+                        </dd>
+                      </div>
+                    )}
+                    {(order.pricing.taxCost ?? 0) > 0 && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Pajak / PPN</dt>
+                        <dd className="font-mono text-ink">
+                          {formatPrice(order.pricing.taxCost ?? 0, "IDR")}
                         </dd>
                       </div>
                     )}

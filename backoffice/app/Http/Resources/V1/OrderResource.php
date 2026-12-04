@@ -97,6 +97,8 @@ class OrderResource extends JsonResource
                 'discount_total' => (int) $this->discount_total,
                 'shipping_total' => (int) $this->shipping_total,
                 'service_fee' => (int) ($this->service_fee ?? 0),
+                'insurance_fee' => (int) ($this->insurance_fee ?? 0),
+                'gift_box_fee' => (int) ($this->gift_box_fee ?? 0),
                 'tax_total' => (int) $this->tax_total,
                 'grand_total' => (int) $this->grand_total,
                 'formatted_grand_total' => $this->formatted_grand_total,

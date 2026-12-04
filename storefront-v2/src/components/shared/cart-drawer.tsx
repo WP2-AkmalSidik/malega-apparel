@@ -4,11 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
 import { formatPrice } from "@/lib/format";
+import { useCheckoutSettings } from "@/hooks/use-checkout-settings";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { useCartStore } from "@/stores/cart-store";
 
-const FREE_SHIPPING_THRESHOLD = 500000;
-const SHIPPING_FEE = 15000;
 const emptySubscribe = () => () => {};
 
 export function CartDrawer() {
@@ -17,6 +16,9 @@ export function CartDrawer() {
   const closeDrawer = useCartStore((s) => s.closeDrawer);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
   const removeItem = useCartStore((s) => s.removeItem);
+  const settings = useCheckoutSettings();
+  const freeShippingThreshold = settings?.free_shipping_threshold ?? 500000;
+  const shippingFee = settings?.default_shipping_fee ?? 15000;
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -47,12 +49,14 @@ export function CartDrawer() {
     0,
   );
   const shipping =
-    subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+    subtotal === 0 || (freeShippingThreshold > 0 && subtotal >= freeShippingThreshold)
+      ? 0
+      : shippingFee;
   const total = subtotal + shipping;
-  const remainingForFreeShipping = Math.max(
-    0,
-    FREE_SHIPPING_THRESHOLD - subtotal,
-  );
+  const remainingForFreeShipping =
+    freeShippingThreshold > 0
+      ? Math.max(0, freeShippingThreshold - subtotal)
+      : 0;
 
   return (
     <div
@@ -117,7 +121,7 @@ export function CartDrawer() {
         </div>
 
         {/* Complimentary Shipping Progress Bar */}
-        {safeItems.length > 0 && (
+        {safeItems.length > 0 && freeShippingThreshold > 0 && (
           <div className="border-b border-ink/8 bg-wall-highlight/70 px-5 py-2.5 md:px-6">
             <p className="font-mono text-[11px] text-muted">
               {remainingForFreeShipping === 0 ? (
@@ -135,7 +139,7 @@ export function CartDrawer() {
               <div
                 className="h-full rounded-full bg-gold transition-all duration-300"
                 style={{
-                  width: `${Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100)}%`,
+                  width: `${Math.min(100, (subtotal / freeShippingThreshold) * 100)}%`,
                 }}
               />
             </div>

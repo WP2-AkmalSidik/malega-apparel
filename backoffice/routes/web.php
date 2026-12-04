@@ -62,6 +62,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/vouchers', \App\Livewire\Marketing\VoucherIndex::class)->name('vouchers');
     });
 
+    // Module 09: Store & Checkout Fee Settings
+    Route::prefix('settings')->name('settings.')->group(function () {
+        Route::get('/store', \App\Livewire\Settings\StoreSettingsIndex::class)->name('store');
+    });
+
     Route::post('/logout', function (Request $request) {
         Auth::guard('web')->logout();
 

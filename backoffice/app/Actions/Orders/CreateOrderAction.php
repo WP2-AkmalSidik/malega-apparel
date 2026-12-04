@@ -11,6 +11,7 @@ use App\Models\InventoryItem;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\ProductVariant;
+use App\Models\StoreSetting;
 use Illuminate\Support\Facades\DB;
 use App\Actions\Marketing\ValidateVoucherAction;
 use Illuminate\Validation\ValidationException;
@@ -137,12 +138,13 @@ class CreateOrderAction
                 ];
             }
 
+            $hasSettings = StoreSetting::where('group', 'checkout')->exists();
+            $fees = StoreSetting::checkoutFees(false);
+
             $shippingTotal = max(0, (int) ($data['shipping_total'] ?? 0));
-            // Enforce baseline shipping fee for storefront checkouts to prevent arbitrary zero shipping tampering
-            if ($isStorefront && $shippingTotal < 10000) {
-                $shippingTotal = 15000;
-            }
             $serviceFee = max(0, (int) ($data['service_fee'] ?? 0));
+            $insuranceFee = 0;
+            $giftBoxFee = 0;
             $taxTotal = max(0, (int) ($data['tax_total'] ?? 0));
 
             // Server-Authoritative Voucher Validation & Calculation
@@ -190,7 +192,39 @@ class CreateOrderAction
                 ? $computedDiscount
                 : (($computedDiscount > 0) ? $computedDiscount : max(0, (int) ($data['discount_total'] ?? 0)));
 
-            $grandTotal = max(0, ($subtotal - $discountTotal) + $shippingTotal + $serviceFee + $taxTotal);
+            $afterDiscount = max(0, $subtotal - $discountTotal);
+
+            if ($isStorefront) {
+                if ($hasSettings) {
+                    $freeThreshold = (int) ($fees['free_shipping_threshold'] ?? 0);
+                    $isFreeShippingEligible = $freeThreshold > 0 && $afterDiscount >= $freeThreshold;
+                    if (! $isFreeShippingEligible && $shippingTotal < 10000) {
+                        $shippingTotal = max(10000, (int) ($fees['default_shipping_fee'] ?? 15000));
+                    }
+
+                    $baseServiceFee = (int) ($fees['service_fee'] ?? 0);
+                    $codFee = (strtoupper((string) ($data['payment_method'] ?? '')) === 'COD' && ! empty($fees['cod_enabled']))
+                        ? (int) ($fees['cod_fee'] ?? 0)
+                        : 0;
+                    $serviceFee = $baseServiceFee + $codFee;
+
+                    $insuranceFee = (! empty($data['use_insurance']) && ! empty($fees['insurance_enabled']))
+                        ? (int) ($fees['insurance_fee'] ?? 0)
+                        : 0;
+                    $giftBoxFee = (! empty($data['use_gift_box']) && ! empty($fees['gift_box_enabled']))
+                        ? (int) ($fees['gift_box_fee'] ?? 0)
+                        : 0;
+
+                    $taxPct = (int) ($fees['tax_percentage'] ?? 0);
+                    $taxTotal = $taxPct > 0
+                        ? (int) round(($afterDiscount * $taxPct) / 100)
+                        : 0;
+                } elseif ($shippingTotal < 10000) {
+                    $shippingTotal = 15000;
+                }
+            }
+
+            $grandTotal = max(0, $afterDiscount + $shippingTotal + $serviceFee + $insuranceFee + $giftBoxFee + $taxTotal);
 
             // 4. Create Order Record
             $order = Order::create([
@@ -204,6 +238,8 @@ class CreateOrderAction
                 'discount_total' => $discountTotal,
                 'shipping_total' => $shippingTotal,
                 'service_fee' => $serviceFee,
+                'insurance_fee' => $insuranceFee,
+                'gift_box_fee' => $giftBoxFee,
                 'tax_total' => $taxTotal,
                 'grand_total' => $grandTotal,
                 'notes' => $data['notes'] ?? null,
