@@ -1,0 +1,453 @@
+import {
+  COURIER_OPTIONS,
+  PAYMENT_CHANNELS,
+  calculateCourierCost,
+} from "@/data/indonesia-shipping";
+import {
+  GIFT_BOX_FEE,
+  INSURANCE_FEE,
+  buildTimelineUpTo,
+} from "@/lib/order-builder";
+import { apiFetch } from "@/services/api-client";
+import type { CartItem } from "@/stores/cart-store";
+import type {
+  CourierCode,
+  CourierOption,
+  IndonesianShippingAddress,
+  OrderRecord,
+  PaymentCategory,
+  PaymentChannel,
+  ShippingStageKey,
+} from "@/types/order";
+
+export interface BackofficeShippingRateDto {
+  id: string;
+  courier: string;
+  courier_code: string;
+  service: string;
+  service_code: string;
+  name: string;
+  cost: number;
+  etd: string;
+  tier?: string;
+  available?: boolean;
+  disabled?: boolean;
+  disabled_reason?: string | null;
+}
+
+export interface BackofficeOrderResourceDto {
+  order_number: string;
+  created_at: string;
+  order_status: { code: string; label: string };
+  payment_status: { code: string; label: string };
+  fulfillment_status: { code: string; label: string };
+  pricing: {
+    subtotal: number;
+    discount_total: number;
+    shipping_total: number;
+    service_fee: number;
+    tax_total: number;
+    grand_total: number;
+  };
+  customer?: { name?: string; email?: string; phone?: string };
+  shipping_address?: {
+    recipient_name?: string;
+    phone?: string;
+    address_line1?: string;
+    address_line2?: string | null;
+    city?: string;
+    province?: string;
+    postal_code?: string;
+    courier_name?: string;
+    tracking_number?: string | null;
+  };
+  shipment?: {
+    courier?: string;
+    service?: string;
+    waybill_id?: string | null;
+    status?: string;
+    status_label?: string;
+    tracking_url?: string | null;
+    tracking_history?: Array<{
+      note?: string;
+      status?: string;
+      updated_at?: string;
+      location?: string;
+    }> | null;
+  } | null;
+  payment?: {
+    reference?: string | null;
+    payment_method?: string | null;
+    payment_method_name?: string | null;
+    payment_url?: string | null;
+    va_number?: string | null;
+    qr_string?: string | null;
+    status?: string | null;
+  } | null;
+  items: Array<{
+    sku: string;
+    product_name: string;
+    variant_title?: string | null;
+    unit_price: number;
+    quantity: number;
+    subtotal: number;
+  }>;
+}
+
+const CHANNEL_TO_DUITKU: Record<PaymentChannel, string> = {
+  bca_va: "BC",
+  mandiri_va: "M2",
+  bni_va: "I1",
+  bri_va: "BR",
+  qris: "SP",
+  gopay: "SP",
+  ovo: "OV",
+  dana: "DA",
+  card_visa_mc: "VC",
+  cod: "COD",
+};
+
+function mapDuitkuToChannel(code?: string | null): {
+  category: PaymentCategory;
+  channel: PaymentChannel;
+  label: string;
+} {
+  const upper = (code ?? "VC").toUpperCase();
+  const found = Object.entries(CHANNEL_TO_DUITKU).find(
+    ([, duitkuCode]) => duitkuCode === upper,
+  );
+  const channel = (found?.[0] as PaymentChannel) ?? "card_visa_mc";
+  for (const group of PAYMENT_CHANNELS) {
+    const match = group.channels.find((c) => c.id === channel);
+    if (match) {
+      return {
+        category: group.category,
+        channel,
+        label: match.label,
+      };
+    }
+  }
+  return {
+    category: "card",
+    channel,
+    label: upper,
+  };
+}
+
+function mapBackofficeStage(dto: BackofficeOrderResourceDto): ShippingStageKey {
+  const orderCode = dto.order_status?.code;
+  const payCode = dto.payment_status?.code;
+  const fulCode = dto.fulfillment_status?.code;
+  const shipStatus = dto.shipment?.status?.toLowerCase();
+
+  if (orderCode === "completed" || fulCode === "delivered" || shipStatus === "delivered") {
+    return "delivered";
+  }
+  if (shipStatus === "courier_not_found" || shipStatus === "on_hold") {
+    return "in_transit";
+  }
+  if (shipStatus === "out_for_delivery") {
+    return "out_for_delivery";
+  }
+  if (shipStatus === "dropping_off" || shipStatus === "in_transit") {
+    return "in_transit";
+  }
+  if (shipStatus === "picked" || fulCode === "fulfilled") {
+    return "picked_up";
+  }
+  if (orderCode === "processing" || payCode === "paid") {
+    return "packing";
+  }
+  return "order_placed";
+}
+
+export function mapBackofficeOrderToRecord(
+  dto: BackofficeOrderResourceDto,
+  fallbackItems: CartItem[] = [],
+): OrderRecord {
+  const stage = mapBackofficeStage(dto);
+  const city = dto.shipping_address?.city || "Jakarta Selatan";
+  const courierName =
+    dto.shipment?.courier ||
+    dto.shipping_address?.courier_name ||
+    "Malega Express";
+  const courierService = dto.shipment?.service || "REG";
+  const paymentMeta = mapDuitkuToChannel(dto.payment?.payment_method);
+
+  const rawHistory = dto.shipment?.tracking_history;
+  const timeline =
+    Array.isArray(rawHistory) && rawHistory.length > 0
+      ? rawHistory.map((h, i) => ({
+          stage,
+          title: h.status ? h.status.toUpperCase() : `Update #${i + 1}`,
+          description: h.note || "Pembaruan status pengiriman.",
+          location: h.location || city,
+          timestampIso: h.updated_at || dto.created_at,
+          completed: true,
+        }))
+      : buildTimelineUpTo(
+          stage,
+          dto.created_at,
+          city,
+          courierName,
+        );
+
+  const items: CartItem[] =
+    dto.items?.length > 0
+      ? dto.items.map((it, idx) => {
+          const matched = fallbackItems.find((f) => f.sku === it.sku);
+          return {
+            productId: matched?.productId ?? String(idx + 1),
+            variantId: matched?.variantId,
+            slug: matched?.slug ?? it.sku.toLowerCase(),
+            sku: it.sku,
+            name: it.product_name,
+            colorName:
+              matched?.colorName ??
+              (it.variant_title?.split("-")[0]?.trim() || "Default"),
+            size: matched?.size ?? "M",
+            unitPrice: it.unit_price,
+            currency: "IDR",
+            imageUrl: matched?.imageUrl ?? "/images/front-1.webp",
+            quantity: it.quantity,
+          };
+        })
+      : fallbackItems;
+
+  return {
+    orderNumber: dto.order_number,
+    trackingNumber:
+      dto.shipment?.waybill_id ||
+      dto.shipping_address?.tracking_number ||
+      dto.order_number,
+    createdAtIso: dto.created_at,
+    estimatedArrivalText: "1–3 Hari Kerja",
+    currentStage: stage,
+    address: {
+      recipientName: dto.shipping_address?.recipient_name || dto.customer?.name || "Pelanggan",
+      email: dto.customer?.email || "",
+      phone: dto.shipping_address?.phone || dto.customer?.phone || "",
+      label: "Rumah",
+      province: dto.shipping_address?.province || "DKI Jakarta",
+      city,
+      district: "",
+      subDistrict: "",
+      postalCode: dto.shipping_address?.postal_code || "12730",
+      streetAddress: dto.shipping_address?.address_line1 || "",
+      courierNote: dto.shipping_address?.address_line2 || undefined,
+    },
+    courier: {
+      code: "jne_reg",
+      name: courierName,
+      service: courierService,
+      etaText: "1–3 Hari Kerja",
+    },
+    payment: {
+      category: paymentMeta.category,
+      channel: paymentMeta.channel,
+      channelLabel: dto.payment?.payment_method_name || paymentMeta.label,
+      status:
+        dto.payment_status?.code === "paid" || paymentMeta.channel !== "cod"
+          ? dto.payment_status?.code === "paid"
+            ? "paid"
+            : "awaiting_cod"
+          : "awaiting_cod",
+    },
+    items,
+    pricing: {
+      subtotal: dto.pricing.subtotal,
+      discount: dto.pricing.discount_total,
+      promoCode: null,
+      shippingCost: dto.pricing.shipping_total,
+      insuranceCost: 0,
+      giftBoxCost: 0,
+      total: dto.pricing.grand_total,
+    },
+    timeline,
+  };
+}
+
+export const orderService = {
+  async getShippingRates(params: {
+    postalCode: string;
+    city: string;
+    province: string;
+    subtotalAfterDiscount: number;
+    items: CartItem[];
+  }): Promise<CourierOption[]> {
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        data: BackofficeShippingRateDto[];
+      }>("/shipping/rates", {
+        method: "POST",
+        body: {
+          destination_postal_code: params.postalCode || "12730",
+          destination_city: params.city,
+          items: params.items.map((i) => ({
+            weight: 350,
+            quantity: i.quantity,
+          })),
+        },
+      });
+
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        return res.data.slice(0, 6).map((rate, idx) => {
+          const mappedCode: CourierCode =
+            rate.tier === "instant"
+              ? "instant_sameday"
+              : rate.courier_code === "sicepat"
+                ? rate.tier === "priority"
+                  ? "sicepat_best"
+                  : "sicepat_reg"
+                : rate.courier_code === "jnt"
+                  ? "jnt_ez"
+                  : rate.tier === "priority"
+                    ? "jne_yes"
+                    : "jne_reg";
+
+          return {
+            code: mappedCode,
+            name: rate.courier,
+            service: `${rate.service}${idx > 0 ? "" : ""}`,
+            etaText: rate.etd.replace(/^Estimasi tiba:\s*/i, ""),
+            baseCost: rate.cost,
+            jabodetabekOnly: rate.disabled ?? false,
+          };
+        });
+      }
+    } catch {
+      // Fallback to local IDR-scaled shipping table if Biteship/Backoffice is unreachable
+    }
+
+    return COURIER_OPTIONS.map((opt) => ({
+      ...opt,
+      baseCost: calculateCourierCost(
+        opt.code,
+        params.province,
+        params.subtotalAfterDiscount,
+      ),
+    }));
+  },
+
+  async validateVoucher(params: {
+    code: string;
+    subtotal: number;
+    shippingCost: number;
+    email?: string;
+    phone?: string;
+  }): Promise<{ valid: boolean; discountAmount: number; message: string }> {
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        message: string;
+        data?: { discount_amount?: number } | null;
+      }>("/vouchers/validate", {
+        method: "POST",
+        body: {
+          code: params.code.trim().toUpperCase(),
+          subtotal: Math.round(params.subtotal),
+          shipping_cost: Math.round(params.shippingCost),
+          email: params.email || undefined,
+          phone: params.phone || undefined,
+        },
+      });
+
+      return {
+        valid: Boolean(res.success),
+        discountAmount: Number(res.data?.discount_amount ?? 0),
+        message: res.message || "Kode promo valid.",
+      };
+    } catch (err) {
+      return {
+        valid: false,
+        discountAmount: 0,
+        message:
+          err instanceof Error ? err.message : "Kode promo tidak valid.",
+      };
+    }
+  },
+
+  async checkout(params: {
+    address: IndonesianShippingAddress;
+    courierName: string;
+    shippingCost: number;
+    paymentChannel: PaymentChannel;
+    paymentChannelLabel: string;
+    promoCode?: string | null;
+    useInsurance: boolean;
+    useGiftBox: boolean;
+    items: CartItem[];
+  }): Promise<{ order: OrderRecord; paymentUrl?: string | null }> {
+    const duitkuCode = CHANNEL_TO_DUITKU[params.paymentChannel] ?? "VC";
+    const fullLine1 = [
+      params.address.streetAddress,
+      params.address.subDistrict ? `Kel. ${params.address.subDistrict}` : "",
+      params.address.district ? `Kec. ${params.address.district}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const res = await apiFetch<{
+      success: boolean;
+      message: string;
+      data: BackofficeOrderResourceDto;
+      payment?: { payment_url?: string | null };
+    }>("/orders/checkout", {
+      method: "POST",
+      body: {
+        customer: {
+          name: params.address.recipientName,
+          email: params.address.email,
+          phone: params.address.phone,
+        },
+        items: params.items.map((item) => ({
+          variant_id: item.variantId,
+          sku: item.sku,
+          product_name: item.name,
+          variant_title: `${item.colorName} - ${item.size}`,
+          quantity: item.quantity,
+        })),
+        payment_method: duitkuCode,
+        payment_method_name: params.paymentChannelLabel,
+        shipping_address: {
+          recipient_name: params.address.recipientName,
+          phone: params.address.phone,
+          address_line1: fullLine1 || params.address.streetAddress,
+          address_line2: params.address.courierNote || null,
+          city: params.address.city,
+          province: params.address.province,
+          postal_code: params.address.postalCode,
+          courier_name: params.courierName,
+        },
+        shipping_total: Math.round(params.shippingCost),
+        service_fee:
+          1000 +
+          (params.useInsurance ? INSURANCE_FEE : 0) +
+          (params.useGiftBox ? GIFT_BOX_FEE : 0),
+        voucher_code: params.promoCode || undefined,
+        notes: [
+          params.useInsurance ? "Asuransi Pengiriman" : "",
+          params.useGiftBox ? "Gift Hardbox" : "",
+          params.address.courierNote || "",
+        ]
+          .filter(Boolean)
+          .join(" | ") || undefined,
+      },
+    });
+
+    const order = mapBackofficeOrderToRecord(res.data, params.items);
+    return {
+      order,
+      paymentUrl: res.payment?.payment_url ?? res.data.payment?.payment_url ?? null,
+    };
+  },
+
+  async getOrder(orderNumber: string): Promise<OrderRecord> {
+    const res = await apiFetch<{
+      success: boolean;
+      data: BackofficeOrderResourceDto;
+    }>(`/orders/${encodeURIComponent(orderNumber)}`);
+    return mapBackofficeOrderToRecord(res.data);
+  },
+};

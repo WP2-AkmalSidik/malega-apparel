@@ -7,9 +7,9 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import { SHIPPING_STAGE_SEQUENCE } from "@/data/indonesia-shipping";
-import { apiFetch } from "@/services/api-client";
+import { formatPrice } from "@/lib/format";
+import { orderService } from "@/services/order-service";
 import { useOrderStore } from "@/stores/order-store";
-import type { OrderRecord } from "@/types/order";
 
 const emptySubscribe = () => () => {};
 
@@ -58,17 +58,15 @@ export function OrderTrackingView() {
   const { data: fetchedOrder, isLoading: loadingRemote } = useQuery({
     queryKey: ["order", orderNumber.toUpperCase()],
     queryFn: async () => {
-      const res = await apiFetch<{ data: OrderRecord }>(
-        `/api/v1/orders/${encodeURIComponent(orderNumber)}`,
-      );
-      saveOrder(res.data);
-      return res.data;
+      const record = await orderService.getOrder(orderNumber);
+      saveOrder(record);
+      return record;
     },
-    enabled: mounted && !localOrder,
+    enabled: mounted && Boolean(orderNumber),
     retry: false,
   });
 
-  const order = localOrder ?? fetchedOrder ?? null;
+  const order = fetchedOrder ?? localOrder ?? null;
 
   const handleCopyResi = async () => {
     if (!order) return;
@@ -378,7 +376,7 @@ export function OrderTrackingView() {
                           </p>
                         </div>
                         <span className="font-mono text-xs font-semibold text-ink">
-                          ${item.unitPrice * item.quantity}
+                          {formatPrice(item.unitPrice * item.quantity, item.currency ?? "IDR")}
                         </span>
                       </li>
                     ))}
@@ -394,14 +392,14 @@ export function OrderTrackingView() {
                     <div className="flex justify-between">
                       <dt className="text-muted">Subtotal</dt>
                       <dd className="font-mono text-ink">
-                        ${order.pricing.subtotal}
+                        {formatPrice(order.pricing.subtotal, "IDR")}
                       </dd>
                     </div>
                     {order.pricing.discount > 0 && (
                       <div className="flex justify-between text-gold-deep">
-                        <dt>Diskon ({order.pricing.promoCode})</dt>
+                        <dt>Diskon ({order.pricing.promoCode || "Voucher"})</dt>
                         <dd className="font-mono">
-                          -${order.pricing.discount}
+                          -{formatPrice(order.pricing.discount, "IDR")}
                         </dd>
                       </div>
                     )}
@@ -410,14 +408,14 @@ export function OrderTrackingView() {
                       <dd className="font-mono text-ink">
                         {order.pricing.shippingCost === 0
                           ? "Gratis"
-                          : `$${order.pricing.shippingCost}`}
+                          : formatPrice(order.pricing.shippingCost, "IDR")}
                       </dd>
                     </div>
                     {order.pricing.insuranceCost > 0 && (
                       <div className="flex justify-between">
                         <dt className="text-muted">Asuransi</dt>
                         <dd className="font-mono text-ink">
-                          ${order.pricing.insuranceCost}
+                          {formatPrice(order.pricing.insuranceCost, "IDR")}
                         </dd>
                       </div>
                     )}
@@ -425,14 +423,14 @@ export function OrderTrackingView() {
                       <div className="flex justify-between">
                         <dt className="text-muted">Malega Hardbox</dt>
                         <dd className="font-mono text-ink">
-                          ${order.pricing.giftBoxCost}
+                          {formatPrice(order.pricing.giftBoxCost, "IDR")}
                         </dd>
                       </div>
                     )}
                     <div className="flex justify-between border-t border-dashed border-ink/15 pt-2.5 text-sm font-semibold text-ink">
                       <dt>Total Dibayar</dt>
                       <dd className="font-mono text-base">
-                        ${order.pricing.total}
+                        {formatPrice(order.pricing.total, "IDR")}
                       </dd>
                     </div>
                   </dl>

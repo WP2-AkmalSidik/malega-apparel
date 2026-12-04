@@ -17,15 +17,43 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-function getBaseUrl(): string {
+export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
-    return process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+    return (
+      process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1"
+    ).replace(/\/$/, "");
   }
   return (
     process.env.API_INTERNAL_BASE_URL ??
     process.env.NEXT_PUBLIC_API_BASE_URL ??
-    "http://localhost:3000"
-  );
+    "http://127.0.0.1:8000/api/v1"
+  ).replace(/\/$/, "");
+}
+
+export function getBackendOrigin(): string {
+  const base = getApiBaseUrl();
+  try {
+    const u = new URL(base);
+    return u.origin;
+  } catch {
+    return "http://127.0.0.1:8000";
+  }
+}
+
+export function resolveBackendUrl(pathOrUrl: string): string {
+  if (!pathOrUrl) return "";
+  if (
+    pathOrUrl.startsWith("http://") ||
+    pathOrUrl.startsWith("https://") ||
+    pathOrUrl.startsWith("data:")
+  ) {
+    return pathOrUrl;
+  }
+  if (pathOrUrl.startsWith("/images/")) {
+    return pathOrUrl;
+  }
+  const clean = pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`;
+  return `${getBackendOrigin()}${clean}`;
 }
 
 export async function apiFetch<T>(
@@ -36,7 +64,18 @@ export async function apiFetch<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const url = path.startsWith("http") ? path : `${getBaseUrl()}${path}`;
+  let url: string;
+  if (path.startsWith("http")) {
+    url = path;
+  } else {
+    const base = getApiBaseUrl();
+    // Avoid double /api/v1 when base already ends with /api/v1 and path starts with /api/v1
+    const normalizedPath =
+      base.endsWith("/api/v1") && path.startsWith("/api/v1")
+        ? path.slice("/api/v1".length) || "/"
+        : path;
+    url = `${base}${normalizedPath}`;
+  }
 
   try {
     const response = await fetch(url, {

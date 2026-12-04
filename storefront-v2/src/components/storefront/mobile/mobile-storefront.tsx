@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatPrice, formatPriceNumber, getCurrencySymbol } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { MobileProductSheet } from "@/components/storefront/mobile/mobile-product-sheet";
 import "./mobile-storefront.css";
@@ -276,7 +277,7 @@ export function MobileStorefront({ products }: MobileStorefrontProps) {
                 className="mlg-m-hanger"
                 aria-label={
                   index === activeIdx
-                    ? `Inspect ${product.name}, $${product.price}`
+                    ? `Inspect ${product.name}, ${formatPrice(product.price, product.currency)}`
                     : `Center ${product.name}`
                 }
                 aria-current={index === activeIdx ? "true" : undefined}
@@ -317,8 +318,8 @@ export function MobileStorefront({ products }: MobileStorefrontProps) {
                         No. {pad(product.indexNumber)}
                       </span>
                       <span className="mlg-m-tag-price">
-                        <sup>$</sup>
-                        {product.price}
+                        <sup>{getCurrencySymbol(product.currency)}</sup>
+                        {formatPriceNumber(product.price, product.currency)}
                       </span>
                       <span className="mlg-m-tag-meta">
                         {pColor.colorName}
@@ -347,7 +348,7 @@ export function MobileStorefront({ products }: MobileStorefrontProps) {
           </div>
 
           <h1 className="mlg-m-caption-title">{activeProduct.name}</h1>
-          <p className="mlg-m-caption-price">${activeProduct.price}</p>
+          <p className="mlg-m-caption-price">{formatPrice(activeProduct.price, activeProduct.currency)}</p>
 
           {activeProduct.colors.length > 1 && (
             <div

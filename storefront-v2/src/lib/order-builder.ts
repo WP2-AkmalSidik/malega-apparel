@@ -13,8 +13,8 @@ import type {
   TrackingHistoryEvent,
 } from "@/types/order";
 
-export const INSURANCE_FEE = 3;
-export const GIFT_BOX_FEE = 5;
+export const INSURANCE_FEE = 10000;
+export const GIFT_BOX_FEE = 15000;
 
 const COURIER_PREFIX: Record<string, string> = {
   jne_reg: "JNE",

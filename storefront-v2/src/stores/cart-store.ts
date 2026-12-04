@@ -6,12 +6,14 @@ import type { SizeCode } from "@/types/product";
 
 export interface CartItem {
   productId: string;
+  variantId?: number;
   slug: string;
   sku: string;
   name: string;
   colorName: string;
   size: SizeCode;
   unitPrice: number;
+  currency?: "USD" | "IDR";
   imageUrl: string;
   quantity: number;
 }

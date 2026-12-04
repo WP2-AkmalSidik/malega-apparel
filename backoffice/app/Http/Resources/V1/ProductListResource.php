@@ -58,6 +58,65 @@ class ProductListResource extends JsonResource
             'variants_count' => $this->variants->count(),
             'is_in_stock' => $this->variants->isEmpty() || $this->variants->some(fn ($v) => ($v->inventoryItem?->available ?? 0) > 0),
             'variants' => ProductVariantResource::collection($this->whenLoaded('variants')),
+            'wardrobe_meta' => $this->resolveWardrobeMeta(),
+        ];
+    }
+
+    /**
+     * Public wrapper for ProductDetailResource reuse.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function resolveWardrobeMetaPublic(): ?array
+    {
+        return $this->resolveWardrobeMeta();
+    }
+
+    /**
+     * Resolve wardrobe rail media URLs if present in product specifications.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function resolveWardrobeMeta(): ?array
+    {
+        $specs = is_array($this->specifications) ? $this->specifications : [];
+        if (empty($specs['wardrobe_media']) && empty($specs['wardrobe_color_media'])) {
+            return null;
+        }
+
+        $resolveSet = static function (array $set): array {
+            $out = [];
+            foreach (['front', 'back', 'side'] as $angle) {
+                if (isset($set[$angle]) && is_array($set[$angle])) {
+                    $item = $set[$angle];
+                    $url = (string) ($item['url'] ?? '');
+                    if ($url !== '' && ! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
+                        $trimmed = ltrim($url, '/');
+                        $item['url'] = str_starts_with($trimmed, 'storage/') ? asset($trimmed) : asset('storage/'.$trimmed);
+                    }
+                    $out[$angle] = $item;
+                }
+            }
+
+            return $out;
+        };
+
+        $colorMedia = [];
+        if (! empty($specs['wardrobe_color_media']) && is_array($specs['wardrobe_color_media'])) {
+            foreach ($specs['wardrobe_color_media'] as $colorKey => $set) {
+                if (is_array($set)) {
+                    $colorMedia[$colorKey] = $resolveSet($set);
+                }
+            }
+        }
+
+        return [
+            'sort_order' => (int) ($specs['sort_order'] ?? $this->id),
+            'care' => (string) ($specs['Care'] ?? $specs['care'] ?? ''),
+            'media' => ! empty($specs['wardrobe_media']) && is_array($specs['wardrobe_media'])
+                ? $resolveSet($specs['wardrobe_media'])
+                : null,
+            'color_media' => $colorMedia,
         ];
     }
 }

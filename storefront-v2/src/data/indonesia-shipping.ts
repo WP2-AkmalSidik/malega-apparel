@@ -100,42 +100,42 @@ export const COURIER_OPTIONS: CourierOption[] = [
     name: "JNE Express",
     service: "REG (Reguler)",
     etaText: "2–3 hari kerja",
-    baseCost: 8,
+    baseCost: 15000,
   },
   {
     code: "jne_yes",
     name: "JNE Express",
     service: "YES (Yakin Esok Sampai)",
     etaText: "1 hari kerja",
-    baseCost: 14,
+    baseCost: 28000,
   },
   {
     code: "sicepat_reg",
     name: "SiCepat",
     service: "REG (Layanan Reguler)",
     etaText: "2–3 hari kerja",
-    baseCost: 7,
+    baseCost: 14000,
   },
   {
     code: "sicepat_best",
     name: "SiCepat",
     service: "BEST (Besok Sampai Tujuan)",
     etaText: "1 hari kerja",
-    baseCost: 13,
+    baseCost: 25000,
   },
   {
     code: "jnt_ez",
     name: "J&T Express",
     service: "EZ (Ekonomi Kilat)",
     etaText: "2–4 hari kerja",
-    baseCost: 7,
+    baseCost: 14000,
   },
   {
     code: "instant_sameday",
     name: "GoSend / GrabExpress",
     service: "Same Day Courier",
     etaText: "Tiba hari ini (3–6 jam)",
-    baseCost: 12,
+    baseCost: 22000,
     jabodetabekOnly: true,
   },
 ];
@@ -202,7 +202,7 @@ export function calculateCourierCost(
   const courier =
     COURIER_OPTIONS.find((c) => c.code === courierCode) ?? COURIER_OPTIONS[0];
   const isFreeEligible =
-    subtotalAfterDiscount >= 250 &&
+    subtotalAfterDiscount >= 500000 &&
     (courierCode === "jne_reg" ||
       courierCode === "sicepat_reg" ||
       courierCode === "jnt_ez");
@@ -210,7 +210,7 @@ export function calculateCourierCost(
 
   const prov = INDONESIA_PROVINCES.find((p) => p.name === provinceName);
   const mult = prov?.zoneMultiplier ?? 1.25;
-  return Math.round(courier.baseCost * mult);
+  return Math.round((courier.baseCost * mult) / 1000) * 1000;
 }
 
 export const SHIPPING_STAGE_SEQUENCE: Array<{

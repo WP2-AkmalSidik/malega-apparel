@@ -91,12 +91,14 @@ export function useProductSelection(
 
     addItem({
       productId: product.id,
+      variantId: variant.variantId,
       slug: product.slug,
       sku: variant.sku,
       name: product.name,
       colorName: activeColor.colorName,
       size: variant.size,
       unitPrice: variant.priceOverride ?? product.price,
+      currency: product.currency,
       imageUrl: activeColor.images.front.url,
     });
 

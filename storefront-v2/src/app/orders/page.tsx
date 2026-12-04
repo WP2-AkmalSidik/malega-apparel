@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { formatPrice } from "@/lib/format";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import { SHIPPING_STAGE_SEQUENCE } from "@/data/indonesia-shipping";
 import { useOrderStore } from "@/stores/order-store";
@@ -184,7 +185,7 @@ export default function OrdersIndexPage() {
                 <div className="flex items-center justify-between gap-4 border-t border-dashed border-ink/12 pt-3 sm:border-t-0 sm:pt-0">
                   <div className="sm:text-right">
                     <p className="font-mono text-base font-semibold text-ink">
-                      ${order.pricing.total}
+                      {formatPrice(order.pricing.total, "IDR")}
                     </p>
                     <p className="font-mono text-[11px] text-muted">
                       {order.items.reduce((s, it) => s + it.quantity, 0)} item

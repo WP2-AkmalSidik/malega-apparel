@@ -3,11 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
+import { formatPrice } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { useCartStore } from "@/stores/cart-store";
 
-const FREE_SHIPPING_THRESHOLD = 250;
-const SHIPPING_FEE = 15;
+const FREE_SHIPPING_THRESHOLD = 500000;
+const SHIPPING_FEE = 15000;
 const emptySubscribe = () => () => {};
 
 export function CartDrawer() {
@@ -125,7 +126,7 @@ export function CartDrawer() {
                 </span>
               ) : (
                 <>
-                  Add <b className="text-ink">${remainingForFreeShipping}</b>{" "}
+                  Add <b className="text-ink">{formatPrice(remainingForFreeShipping, safeItems[0]?.currency ?? "IDR")}</b>{" "}
                   more for complimentary shipping
                 </>
               )}
@@ -238,7 +239,7 @@ export function CartDrawer() {
                       </div>
 
                       <span className="font-mono text-sm font-semibold text-ink">
-                        ${item.unitPrice * item.quantity}
+                        {formatPrice(item.unitPrice * item.quantity, item.currency ?? "IDR")}
                       </span>
                     </div>
                   </div>
@@ -254,18 +255,18 @@ export function CartDrawer() {
             <div className="mb-3 space-y-1.5 text-sm">
               <div className="flex justify-between text-muted">
                 <span>Subtotal</span>
-                <span className="font-mono text-ink">${subtotal}</span>
+                <span className="font-mono text-ink">{formatPrice(subtotal, safeItems[0]?.currency ?? "IDR")}</span>
               </div>
               <div className="flex justify-between text-muted">
                 <span>Shipping</span>
                 <span className="font-mono text-ink">
-                  {shipping === 0 ? "Complimentary" : `$${shipping}`}
+                  {shipping === 0 ? "Complimentary" : formatPrice(shipping, safeItems[0]?.currency ?? "IDR")}
                 </span>
               </div>
               <div className="flex justify-between border-t border-dashed border-ink/15 pt-2 font-medium text-ink">
                 <span>Estimated Total</span>
                 <span className="font-mono text-base font-semibold">
-                  ${total}
+                  {formatPrice(total, safeItems[0]?.currency ?? "IDR")}
                 </span>
               </div>
             </div>
@@ -285,7 +286,7 @@ export function CartDrawer() {
               >
                 <span>Checkout</span>
                 <span className="flex h-8 items-center rounded-full bg-gold px-3 font-mono text-xs font-semibold text-ink">
-                  ${total}
+                  {formatPrice(total, safeItems[0]?.currency ?? "IDR")}
                 </span>
               </Link>
             </div>

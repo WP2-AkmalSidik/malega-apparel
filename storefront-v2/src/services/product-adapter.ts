@@ -1,13 +1,85 @@
+import { resolveBackendUrl } from "@/services/api-client";
 import type {
   ApiCatalogResponseDto,
   ApiColorOptionDto,
+  ApiMediaSetDto,
   ApiProductDto,
   CatalogResponse,
   Product,
   ProductColorOption,
   ProductImageAsset,
   ProductVariant,
+  SizeCode,
 } from "@/types/product";
+import { STANDARD_SIZES } from "@/types/product";
+
+interface BackofficeMediaNode {
+  url?: string;
+  width?: number;
+  height?: number;
+  body_width?: number;
+}
+
+interface BackofficeMediaSet {
+  front?: BackofficeMediaNode;
+  back?: BackofficeMediaNode;
+  side?: BackofficeMediaNode;
+}
+
+interface BackofficeVariantDto {
+  id: number;
+  sku: string;
+  title?: string;
+  color?: {
+    name?: string;
+    hex?: string;
+    image?: string | null;
+  };
+  size?: string;
+  price: number;
+  available_stock?: number;
+  is_in_stock?: boolean;
+}
+
+export interface BackofficeProductDto {
+  id: number | string;
+  name: string;
+  slug: string;
+  subtitle?: string | null;
+  description?: string | null;
+  material?: string | null;
+  fit?: string | null;
+  specifications?: Record<string, unknown> | null;
+  category?: {
+    id?: number;
+    name?: string;
+    slug?: string;
+  } | null;
+  featured_image_url?: string | null;
+  price?: {
+    min?: number;
+    max?: number;
+  };
+  variants?: BackofficeVariantDto[];
+  wardrobe_meta?: {
+    sort_order?: number;
+    care?: string;
+    media?: BackofficeMediaSet | null;
+    color_media?: Record<string, BackofficeMediaSet>;
+  } | null;
+}
+
+export interface BackofficeCatalogResponseDto {
+  success?: boolean;
+  data: Array<BackofficeProductDto | ApiProductDto>;
+  meta?: {
+    total?: number;
+    current_page?: number;
+    per_page?: number;
+    page?: number;
+    page_size?: number;
+  };
+}
 
 function mapImageAsset(raw: {
   url: string;
@@ -16,10 +88,156 @@ function mapImageAsset(raw: {
   body_width?: number;
 }): ProductImageAsset {
   return {
-    url: raw.url,
+    url: resolveBackendUrl(raw.url),
     width: raw.width,
     height: raw.height,
     bodyWidth: raw.body_width ?? raw.width,
+  };
+}
+
+function normalizeMediaSet(
+  set: BackofficeMediaSet | null | undefined,
+  fallbackUrl: string,
+): ProductColorOption["images"] {
+  const safeFallback = resolveBackendUrl(fallbackUrl) || "/images/front-1.webp";
+  const frontUrl = set?.front?.url ? resolveBackendUrl(set.front.url) : safeFallback;
+  const backUrl = set?.back?.url ? resolveBackendUrl(set.back.url) : frontUrl;
+  const sideUrl = set?.side?.url ? resolveBackendUrl(set.side.url) : frontUrl;
+
+  return {
+    front: {
+      url: frontUrl,
+      width: set?.front?.width ?? 420,
+      height: set?.front?.height ?? 535,
+      bodyWidth: set?.front?.body_width ?? 380,
+    },
+    back: {
+      url: backUrl,
+      width: set?.back?.width ?? 420,
+      height: set?.back?.height ?? 535,
+      bodyWidth: set?.back?.body_width ?? 380,
+    },
+    side: {
+      url: sideUrl,
+      width: set?.side?.width ?? 138,
+      height: set?.side?.height ?? 542,
+      bodyWidth: set?.side?.body_width ?? 98,
+    },
+  };
+}
+
+function mapCategory(slug?: string): Product["category"] {
+  const normalized = (slug ?? "").toLowerCase();
+  if (normalized === "tees" || normalized === "t-shirts") return "tees";
+  if (normalized === "shirts") return "shirts";
+  if (normalized === "knitwear") return "knitwear";
+  if (normalized === "fleece" || normalized === "outerwear") return "fleece";
+  return "tees";
+}
+
+function normalizeSize(rawSize?: string): SizeCode {
+  const upper = (rawSize ?? "M").toUpperCase();
+  if ((STANDARD_SIZES as readonly string[]).includes(upper)) {
+    return upper as SizeCode;
+  }
+  return "M";
+}
+
+function isBackofficeProduct(
+  raw: BackofficeProductDto | ApiProductDto,
+): raw is BackofficeProductDto {
+  return "name" in raw && !("title" in raw);
+}
+
+function mapBackofficeProductToDomain(dto: BackofficeProductDto): Product {
+  const specs = (dto.specifications ?? {}) as Record<string, unknown>;
+  const meta = dto.wardrobe_meta ?? null;
+  const basePrice = Number(dto.price?.min ?? dto.variants?.[0]?.price ?? 0);
+  const fallbackImage = dto.featured_image_url || "/images/front-1.webp";
+
+  const variantsList = dto.variants ?? [];
+  const colorGroups = new Map<string, BackofficeVariantDto[]>();
+
+  for (const v of variantsList) {
+    const colorName = v.color?.name?.trim() || dto.subtitle?.trim() || "Default";
+    const key = colorName.toLowerCase();
+    const list = colorGroups.get(key) ?? [];
+    list.push(v);
+    colorGroups.set(key, list);
+  }
+
+  const colors: ProductColorOption[] = [];
+  if (colorGroups.size === 0) {
+    colors.push({
+      colorId: "default",
+      colorName: dto.subtitle || "Default",
+      swatchHex: "#1f1f20",
+      images: normalizeMediaSet(meta?.media, fallbackImage),
+      variants: [],
+      hasAvailableStock: false,
+    });
+  } else {
+    for (const [colorKey, group] of colorGroups.entries()) {
+      const first = group[0];
+      const colorId = colorKey.replace(/\s+/g, "-");
+      const colorMedia =
+        meta?.color_media?.[colorId] ??
+        meta?.media ??
+        null;
+      const colorImageFallback = first.color?.image || fallbackImage;
+
+      const mappedVariants: ProductVariant[] = group.map((v) => {
+        const stockQty = Number(v.available_stock ?? 0);
+        return {
+          variantId: Number(v.id),
+          sku: v.sku,
+          size: normalizeSize(v.size),
+          stockQty,
+          isAvailable: stockQty > 0,
+          priceOverride: Number(v.price) !== basePrice ? Number(v.price) : undefined,
+        };
+      });
+
+      // Keep standard XS-XL order
+      mappedVariants.sort(
+        (a, b) =>
+          STANDARD_SIZES.indexOf(a.size) - STANDARD_SIZES.indexOf(b.size),
+      );
+
+      colors.push({
+        colorId,
+        colorName: first.color?.name?.trim() || "Default",
+        swatchHex: first.color?.hex || "#1f1f20",
+        images: normalizeMediaSet(colorMedia, colorImageFallback),
+        variants: mappedVariants,
+        hasAvailableStock: mappedVariants.some((v) => v.isAvailable),
+      });
+    }
+  }
+
+  const primary = colors[0];
+  const sortOrder = Number(meta?.sort_order ?? specs.sort_order ?? dto.id ?? 99);
+
+  return {
+    id: String(dto.id),
+    slug: dto.slug,
+    indexNumber: Number.isFinite(sortOrder) ? sortOrder : 99,
+    name: dto.name,
+    description: dto.description || "",
+    price: basePrice,
+    currency: "IDR",
+    colorName: primary.colorName,
+    swatchHex: primary.swatchHex,
+    category: mapCategory(dto.category?.slug),
+    specs: {
+      fabric: String(specs.Fabric ?? dto.material ?? "100% cotton"),
+      fit: String(specs.Fit ?? dto.fit ?? "Regular"),
+      care: String(meta?.care ?? specs.Care ?? "30° wash"),
+    },
+    images: primary.images,
+    variants: primary.variants,
+    colors,
+    hasAvailableStock: colors.some((c) => c.hasAvailableStock),
   };
 }
 
@@ -46,7 +264,13 @@ function mapColorOption(opt: ApiColorOptionDto): ProductColorOption {
   };
 }
 
-export function mapApiProductToDomain(dto: ApiProductDto): Product {
+export function mapApiProductToDomain(
+  dto: ApiProductDto | BackofficeProductDto,
+): Product {
+  if (isBackofficeProduct(dto)) {
+    return mapBackofficeProductToDomain(dto);
+  }
+
   const rawColors: ApiColorOptionDto[] =
     dto.color_options && dto.color_options.length > 0
       ? dto.color_options
@@ -55,7 +279,7 @@ export function mapApiProductToDomain(dto: ApiProductDto): Product {
             color_id: dto.color_label.toLowerCase().replace(/\s+/g, "-"),
             color_label: dto.color_label,
             color_hex: dto.color_hex,
-            media: dto.media,
+            media: dto.media as ApiMediaSetDto,
             skus: dto.skus,
           },
         ];
@@ -87,12 +311,24 @@ export function mapApiProductToDomain(dto: ApiProductDto): Product {
 }
 
 export function mapApiCatalogToDomain(
-  dto: ApiCatalogResponseDto,
+  dto: ApiCatalogResponseDto | BackofficeCatalogResponseDto,
 ): CatalogResponse {
+  const items = dto.data
+    .map(mapApiProductToDomain)
+    .sort((a, b) => a.indexNumber - b.indexNumber);
+
   return {
-    items: dto.data.map(mapApiProductToDomain),
-    total: dto.meta.total,
-    page: dto.meta.page,
-    pageSize: dto.meta.page_size,
+    items,
+    total: dto.meta?.total ?? items.length,
+    page:
+      (dto.meta as { current_page?: number; page?: number } | undefined)
+        ?.current_page ??
+      (dto.meta as { page?: number } | undefined)?.page ??
+      1,
+    pageSize:
+      (dto.meta as { per_page?: number; page_size?: number } | undefined)
+        ?.per_page ??
+      (dto.meta as { page_size?: number } | undefined)?.page_size ??
+      items.length,
   };
 }

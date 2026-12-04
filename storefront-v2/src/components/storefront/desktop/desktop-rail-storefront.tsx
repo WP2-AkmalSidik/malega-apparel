@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Raw <img> elements are required for direct 3D CSS transforms and WAAPI flight measurements. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatPrice, formatPriceNumber, getCurrencySymbol } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import "./desktop-rail.css";
 import { useProductSelection } from "@/hooks/use-product-selection";
@@ -711,7 +712,7 @@ export function DesktopRailStorefront({
                     type="button"
                     className={`mlg-item ${takenIdx === i ? "mlg-item-taken" : ""}`}
                     style={{ zIndex: 20 - i }}
-                    aria-label={`${p.name}, $${p.price}`}
+                    aria-label={`${p.name}, ${formatPrice(p.price, p.currency)}`}
                     aria-pressed={activeIdx === i}
                     onClick={() => openDetail(i)}
                     onFocus={() => setActive(i)}
@@ -778,8 +779,8 @@ export function DesktopRailStorefront({
                             No. {pad(p.indexNumber)}
                           </span>
                           <span className="mlg-card-price">
-                            <sup>$</sup>
-                            {p.price}
+                            <sup>{getCurrencySymbol(p.currency)}</sup>
+                            {formatPriceNumber(p.price, p.currency)}
                           </span>
                           <span className="mlg-card-meta">
                             {pColor.colorName}
@@ -797,7 +798,7 @@ export function DesktopRailStorefront({
         {captionProduct && (
           <div className={`mlg-caption ${captionSwap ? "mlg-caption-swap" : ""}`}>
             <span>{captionProduct.name}</span>
-            <span className="mlg-cap-price">${captionProduct.price}</span>
+            <span className="mlg-cap-price">{formatPrice(captionProduct.price, captionProduct.currency)}</span>
             {captionProduct.colors.length > 1 && (
               <div className="mlg-cap-swatches" role="group" aria-label="Color options">
                 {captionProduct.colors.map((c) => {
@@ -856,7 +857,7 @@ export function DesktopRailStorefront({
                     No. <b>{pad(openProduct.indexNumber)}</b> /{" "}
                     <span>{pad(products.length)}</span>
                   </span>
-                  <span className="mlg-cl-price">${openProduct.price}</span>
+                  <span className="mlg-cl-price">{formatPrice(openProduct.price, openProduct.currency)}</span>
                 </div>
 
                 <h2 className="mlg-cl-title">{openProduct.name}</h2>
@@ -964,7 +965,7 @@ export function DesktopRailStorefront({
                 >
                   <span>{addFeedback}</span>
                   <span className="mlg-add-end">
-                    <span>${openProduct.price}</span>
+                    <span>{formatPrice(openProduct.price, openProduct.currency)}</span>
                     <svg
                       viewBox="0 0 24 24"
                       width="18"

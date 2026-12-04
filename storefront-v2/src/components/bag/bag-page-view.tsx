@@ -3,12 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { formatPrice } from "@/lib/format";
+import { orderService } from "@/services/order-service";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import { useCartStore } from "@/stores/cart-store";
 
-const FREE_SHIPPING_THRESHOLD = 250;
-const SHIPPING_FEE = 15;
+const FREE_SHIPPING_THRESHOLD = 500000;
+const SHIPPING_FEE = 15000;
 const emptySubscribe = () => () => {};
 
 export function BagPageView() {
@@ -25,15 +27,17 @@ export function BagPageView() {
 
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [discountAmount, setDiscountAmount] = useState(0);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
 
   const safeItems = mounted ? items : [];
+  const activeCurrency = safeItems[0]?.currency ?? "IDR";
   const totalQty = safeItems.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = safeItems.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
     0,
   );
-  const discount = appliedPromo === "MALEGA10" ? Math.round(subtotal * 0.1) : 0;
+  const discount = appliedPromo ? discountAmount : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
   const shipping =
     discountedSubtotal === 0 || discountedSubtotal >= FREE_SHIPPING_THRESHOLD
@@ -45,16 +49,23 @@ export function BagPageView() {
     FREE_SHIPPING_THRESHOLD - discountedSubtotal,
   );
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = promoInput.trim().toUpperCase();
     if (!code) return;
-    if (code === "MALEGA10") {
-      setAppliedPromo("MALEGA10");
-      setPromoFeedback("10% privilege discount applied.");
+    const res = await orderService.validateVoucher({
+      code,
+      subtotal,
+      shippingCost: SHIPPING_FEE,
+    });
+    if (res.valid) {
+      setAppliedPromo(code);
+      setDiscountAmount(res.discountAmount);
+      setPromoFeedback(res.message);
     } else {
       setAppliedPromo(null);
-      setPromoFeedback("Invalid code. Try MALEGA10 for 10% off.");
+      setDiscountAmount(0);
+      setPromoFeedback(res.message);
     }
   };
 
@@ -127,7 +138,7 @@ export function BagPageView() {
                   <span className="text-muted">
                     {remainingForFreeShipping === 0
                       ? "Complimentary regular shipping unlocked"
-                      : `Add $${remainingForFreeShipping} more for complimentary shipping`}
+                      : `Add ${formatPrice(remainingForFreeShipping, activeCurrency)} more for complimentary shipping`}
                   </span>
                   <span className="font-semibold text-gold-deep">
                     {Math.min(
@@ -183,7 +194,7 @@ export function BagPageView() {
                             </span>
                             <span>{item.colorName}</span>
                             <span>·</span>
-                            <span>${item.unitPrice} each</span>
+                            <span>{formatPrice(item.unitPrice, item.currency ?? activeCurrency)} each</span>
                           </div>
                         </div>
 
@@ -237,7 +248,7 @@ export function BagPageView() {
                         </div>
 
                         <span className="font-mono text-base font-semibold text-ink">
-                          ${item.unitPrice * item.quantity}
+                          {formatPrice(item.unitPrice * item.quantity, item.currency ?? activeCurrency)}
                         </span>
                       </div>
                     </div>
@@ -289,24 +300,24 @@ export function BagPageView() {
                   <div className="flex justify-between">
                     <dt className="text-muted">Subtotal</dt>
                     <dd className="font-mono font-medium text-ink">
-                      ${subtotal}
+                      {formatPrice(subtotal, activeCurrency)}
                     </dd>
                   </div>
                   {discount > 0 && (
                     <div className="flex justify-between text-gold-deep">
                       <dt>Discount ({appliedPromo})</dt>
-                      <dd className="font-mono font-medium">-${discount}</dd>
+                      <dd className="font-mono font-medium">-{formatPrice(discount, activeCurrency)}</dd>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <dt className="text-muted">Estimated Shipping</dt>
                     <dd className="font-mono font-medium text-ink">
-                      {shipping === 0 ? "Complimentary" : `From $${shipping}`}
+                      {shipping === 0 ? "Complimentary" : `From ${formatPrice(shipping, activeCurrency)}`}
                     </dd>
                   </div>
                   <div className="flex justify-between border-t border-dashed border-ink/15 pt-3 text-base font-semibold text-ink">
                     <dt>Estimated Total</dt>
-                    <dd className="font-mono text-lg">${total}</dd>
+                    <dd className="font-mono text-lg">{formatPrice(total, activeCurrency)}</dd>
                   </div>
                 </dl>
 
@@ -316,7 +327,7 @@ export function BagPageView() {
                 >
                   <span>Lanjut ke Checkout</span>
                   <span className="flex h-9 items-center gap-2 rounded-full bg-gold px-4 font-mono text-xs font-semibold text-ink">
-                    <span>${total}</span>
+                    <span>{formatPrice(total, activeCurrency)}</span>
                     <span>&rarr;</span>
                   </span>
                 </Link>

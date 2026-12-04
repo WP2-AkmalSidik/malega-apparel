@@ -68,6 +68,7 @@ class ProductDetailResource extends JsonResource
                 'is_primary' => (bool) $img->is_primary,
             ]),
             'variants' => ProductVariantResource::collection($this->variants),
+            'wardrobe_meta' => (new ProductListResource($this->resource))->resolveWardrobeMetaPublic(),
         ];
     }
 }

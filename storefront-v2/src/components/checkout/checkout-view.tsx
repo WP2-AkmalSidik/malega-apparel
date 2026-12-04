@@ -1,9 +1,10 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import {
@@ -13,18 +14,18 @@ import {
   isJabodetabek,
   PAYMENT_CHANNELS,
 } from "@/data/indonesia-shipping";
+import { formatPrice } from "@/lib/format";
 import {
   GIFT_BOX_FEE,
   INSURANCE_FEE,
   isValidIndonesianPhone,
 } from "@/lib/order-builder";
-import { apiFetch } from "@/services/api-client";
+import { orderService } from "@/services/order-service";
 import { useCartStore } from "@/stores/cart-store";
 import { useOrderStore } from "@/stores/order-store";
 import type {
   AddressLabel,
   CourierCode,
-  OrderRecord,
   PaymentCategory,
   PaymentChannel,
 } from "@/types/order";
@@ -89,24 +90,20 @@ export function CheckoutView() {
 
   // Promo & Submission
   const [promoInput, setPromoInput] = useState(initialPromo);
-  const [appliedPromo, setAppliedPromo] = useState<string | null>(
-    initialPromo.trim().toUpperCase() === "MALEGA10" ? "MALEGA10" : null,
-  );
-  const [promoMsg, setPromoMsg] = useState<string | null>(
-    initialPromo.trim().toUpperCase() === "MALEGA10"
-      ? "Kode MALEGA10 aktif (diskon 10%)."
-      : null,
-  );
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const safeItems = mounted ? items : [];
+  const activeCurrency = safeItems[0]?.currency ?? "IDR";
   const totalQty = safeItems.reduce((sum, it) => sum + it.quantity, 0);
   const subtotal = safeItems.reduce(
     (sum, it) => sum + it.unitPrice * it.quantity,
     0,
   );
-  const discount = appliedPromo === "MALEGA10" ? Math.round(subtotal * 0.1) : 0;
+  const discount = appliedPromo ? discountAmount : 0;
   const afterDiscount = Math.max(0, subtotal - discount);
 
   const inJabodetabek = isJabodetabek(province, city);
@@ -115,14 +112,57 @@ export function CheckoutView() {
       ? "jne_reg"
       : courierCode;
 
-  const shippingCost = calculateCourierCost(
-    effectiveCourierCode,
-    province,
-    afterDiscount,
-  );
+  const { data: liveCouriers } = useQuery({
+    queryKey: [
+      "shipping-rates",
+      postalCode.trim() || "12730",
+      city,
+      province,
+      afterDiscount,
+      totalQty,
+    ],
+    queryFn: () =>
+      orderService.getShippingRates({
+        postalCode: postalCode.trim() || "12730",
+        city,
+        province,
+        subtotalAfterDiscount: afterDiscount,
+        items: safeItems,
+      }),
+    enabled: mounted && safeItems.length > 0,
+    staleTime: 60_000,
+  });
+
+  const courierList = liveCouriers && liveCouriers.length > 0 ? liveCouriers : COURIER_OPTIONS;
+  const selectedCourierObj =
+    courierList.find((c) => c.code === effectiveCourierCode) ?? courierList[0];
+
+  const shippingCost =
+    liveCouriers && liveCouriers.length > 0
+      ? selectedCourierObj.baseCost
+      : calculateCourierCost(effectiveCourierCode, province, afterDiscount);
   const insuranceCost = useInsurance ? INSURANCE_FEE : 0;
   const giftBoxCost = useGiftBox ? GIFT_BOX_FEE : 0;
-  const total = afterDiscount + shippingCost + insuranceCost + giftBoxCost;
+  const total = afterDiscount + shippingCost + insuranceCost + giftBoxCost + 1000;
+
+  useEffect(() => {
+    const code = initialPromo.trim().toUpperCase();
+    if (!mounted || !code || subtotal <= 0) return;
+    let active = true;
+    orderService
+      .validateVoucher({ code, subtotal, shippingCost })
+      .then((res) => {
+        if (!active) return;
+        if (res.valid) {
+          setAppliedPromo(code);
+          setDiscountAmount(res.discountAmount);
+          setPromoMsg(res.message);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialPromo, mounted, subtotal, shippingCost]);
 
   const currentProvinceObj =
     INDONESIA_PROVINCES.find((p) => p.name === province) ??
@@ -159,15 +199,24 @@ export function CheckoutView() {
     }
   };
 
-  const handleApplyPromo = () => {
+  const handleApplyPromo = async () => {
     const code = promoInput.trim().toUpperCase();
     if (!code) return;
-    if (code === "MALEGA10") {
-      setAppliedPromo("MALEGA10");
-      setPromoMsg("Kode MALEGA10 aktif (diskon 10%).");
+    const res = await orderService.validateVoucher({
+      code,
+      subtotal,
+      shippingCost,
+      email: email.trim() || undefined,
+      phone: phone.trim() || undefined,
+    });
+    if (res.valid) {
+      setAppliedPromo(code);
+      setDiscountAmount(res.discountAmount);
+      setPromoMsg(res.message);
     } else {
       setAppliedPromo(null);
-      setPromoMsg("Kode tidak valid. Coba MALEGA10 untuk diskon 10%.");
+      setDiscountAmount(0);
+      setPromoMsg(res.message);
     }
   };
 
@@ -206,35 +255,48 @@ export function CheckoutView() {
 
     setSubmitting(true);
     try {
-      const response = await apiFetch<{ data: OrderRecord }>("/api/v1/orders", {
-        method: "POST",
-        body: {
-          address: {
-            recipientName: recipientName.trim(),
-            email: email.trim(),
-            phone: phone.trim(),
-            label: addressLabel,
-            province,
-            city,
-            district: district.trim(),
-            subDistrict: subDistrict.trim(),
-            postalCode: postalCode.trim(),
-            streetAddress: streetAddress.trim(),
-            courierNote: courierNote.trim() || undefined,
-          },
-          courierCode: effectiveCourierCode,
-          paymentCategory,
-          paymentChannel,
-          promoCode: appliedPromo,
-          useInsurance,
-          useGiftBox,
-          items: safeItems,
+      const paymentGroup = PAYMENT_CHANNELS.find(
+        (g) => g.category === paymentCategory,
+      );
+      const paymentChannelObj = paymentGroup?.channels.find(
+        (c) => c.id === paymentChannel,
+      );
+
+      const { order, paymentUrl } = await orderService.checkout({
+        address: {
+          recipientName: recipientName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          label: addressLabel,
+          province,
+          city,
+          district: district.trim(),
+          subDistrict: subDistrict.trim(),
+          postalCode: postalCode.trim(),
+          streetAddress: streetAddress.trim(),
+          courierNote: courierNote.trim() || undefined,
         },
+        courierName: `${selectedCourierObj.name} (${selectedCourierObj.service})`,
+        shippingCost,
+        paymentChannel,
+        paymentChannelLabel: paymentChannelObj?.label ?? paymentChannel,
+        promoCode: appliedPromo,
+        useInsurance,
+        useGiftBox,
+        items: safeItems,
       });
 
-      saveOrder(response.data);
+      saveOrder(order);
       clearCart();
-      router.push(`/orders/${response.data.orderNumber}?placed=1`);
+      if (
+        paymentUrl &&
+        (paymentUrl.startsWith("https://") || paymentUrl.startsWith("http://")) &&
+        paymentChannel !== "cod"
+      ) {
+        window.location.href = paymentUrl;
+        return;
+      }
+      router.push(`/orders/${order.orderNumber}?placed=1`);
     } catch (err) {
       setFormError(
         err instanceof Error
@@ -552,18 +614,17 @@ export function CheckoutView() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {COURIER_OPTIONS.map((c) => {
+                  {courierList.map((c) => {
                     const unavailable =
                       Boolean(c.jabodetabekOnly) && !inJabodetabek;
-                    const cost = calculateCourierCost(
-                      c.code,
-                      province,
-                      afterDiscount,
-                    );
+                    const cost =
+                      liveCouriers && liveCouriers.length > 0
+                        ? c.baseCost
+                        : calculateCourierCost(c.code, province, afterDiscount);
                     const selected = effectiveCourierCode === c.code;
                     return (
                       <button
-                        key={c.code}
+                        key={`${c.code}-${c.service}`}
                         type="button"
                         disabled={unavailable}
                         onClick={() => setCourierCode(c.code)}
@@ -585,7 +646,7 @@ export function CheckoutView() {
                           </p>
                         </div>
                         <span className="shrink-0 font-mono text-xs font-semibold text-ink">
-                          {cost === 0 ? "Gratis" : `$${cost}`}
+                          {cost === 0 ? "Gratis" : formatPrice(cost, activeCurrency)}
                         </span>
                       </button>
                     );
@@ -605,7 +666,7 @@ export function CheckoutView() {
                       <span>Asuransi Pengiriman</span>
                     </span>
                     <span className="font-mono text-xs text-muted">
-                      +${INSURANCE_FEE}
+                      +{formatPrice(INSURANCE_FEE, activeCurrency)}
                     </span>
                   </label>
 
@@ -620,7 +681,7 @@ export function CheckoutView() {
                       <span>Exclusive Malega Hardbox</span>
                     </span>
                     <span className="font-mono text-xs text-muted">
-                      +${GIFT_BOX_FEE}
+                      +{formatPrice(GIFT_BOX_FEE, activeCurrency)}
                     </span>
                   </label>
                 </div>
@@ -727,7 +788,7 @@ export function CheckoutView() {
                         </p>
                       </div>
                       <span className="font-mono text-xs font-semibold text-ink">
-                        ${item.unitPrice * item.quantity}
+                        {formatPrice(item.unitPrice * item.quantity, item.currency ?? activeCurrency)}
                       </span>
                     </li>
                   ))}
@@ -759,35 +820,39 @@ export function CheckoutView() {
                 <dl className="mt-4 space-y-2 border-t border-dashed border-ink/15 pt-4 text-sm">
                   <div className="flex justify-between">
                     <dt className="text-muted">Subtotal</dt>
-                    <dd className="font-mono text-ink">${subtotal}</dd>
+                    <dd className="font-mono text-ink">{formatPrice(subtotal, activeCurrency)}</dd>
                   </div>
                   {discount > 0 && (
                     <div className="flex justify-between text-gold-deep">
                       <dt>Diskon ({appliedPromo})</dt>
-                      <dd className="font-mono">-${discount}</dd>
+                      <dd className="font-mono">-{formatPrice(discount, activeCurrency)}</dd>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <dt className="text-muted">Ongkos Kirim</dt>
                     <dd className="font-mono text-ink">
-                      {shippingCost === 0 ? "Gratis" : `$${shippingCost}`}
+                      {shippingCost === 0 ? "Gratis" : formatPrice(shippingCost, activeCurrency)}
                     </dd>
                   </div>
                   {insuranceCost > 0 && (
                     <div className="flex justify-between">
                       <dt className="text-muted">Asuransi Pengiriman</dt>
-                      <dd className="font-mono text-ink">${insuranceCost}</dd>
+                      <dd className="font-mono text-ink">{formatPrice(insuranceCost, activeCurrency)}</dd>
                     </div>
                   )}
                   {giftBoxCost > 0 && (
                     <div className="flex justify-between">
                       <dt className="text-muted">Malega Hardbox</dt>
-                      <dd className="font-mono text-ink">${giftBoxCost}</dd>
+                      <dd className="font-mono text-ink">{formatPrice(giftBoxCost, activeCurrency)}</dd>
                     </div>
                   )}
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Biaya Layanan</dt>
+                    <dd className="font-mono text-ink">{formatPrice(1000, activeCurrency)}</dd>
+                  </div>
                   <div className="flex justify-between border-t border-dashed border-ink/15 pt-3 text-base font-semibold text-ink">
                     <dt>Total Tagihan</dt>
-                    <dd className="font-mono text-lg">${total}</dd>
+                    <dd className="font-mono text-lg">{formatPrice(total, activeCurrency)}</dd>
                   </div>
                 </dl>
 
@@ -800,7 +865,7 @@ export function CheckoutView() {
                     {submitting ? "Membuat Pesanan..." : "Buat Pesanan & Bayar"}
                   </span>
                   <span className="flex h-9 items-center gap-2 rounded-full bg-gold px-4 font-mono text-xs font-semibold text-ink">
-                    <span>${total}</span>
+                    <span>{formatPrice(total, activeCurrency)}</span>
                     <span>&rarr;</span>
                   </span>
                 </button>

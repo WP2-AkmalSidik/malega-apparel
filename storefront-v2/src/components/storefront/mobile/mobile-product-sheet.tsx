@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatPrice } from "@/lib/format";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { useProductSelection } from "@/hooks/use-product-selection";
 import type { Product } from "@/types/product";
@@ -401,7 +402,7 @@ export function MobileProductSheet({
           >
             <span>{addFeedback}</span>
             <span className="mlg-m-add-end">
-              <span>${product.price}</span>
+              <span>{formatPrice(product.price, product.currency)}</span>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path
                   d="M5 12h13M13 6l6 6-6 6"

@@ -11,6 +11,7 @@ export interface ProductImageAsset {
 }
 
 export interface ProductVariant {
+  variantId?: number;
   sku: string;
   size: SizeCode;
   stockQty: number;
