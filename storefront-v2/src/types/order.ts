@@ -25,6 +25,7 @@ export type CourierCode =
   | "instant_sameday";
 
 export interface CourierOption {
+  id?: string;
   code: CourierCode;
   name: string;
   service: string;
@@ -92,7 +93,12 @@ export interface OrderRecord {
     category: PaymentCategory;
     channel: PaymentChannel;
     channelLabel: string;
-    status: "paid" | "awaiting_cod";
+    status: "paid" | "pending" | "awaiting_cod" | "failed";
+    paymentUrl?: string | null;
+    vaNumber?: string | null;
+    qrString?: string | null;
+    reference?: string | null;
+    duitkuCode?: string | null;
   };
   items: CartItem[];
   pricing: OrderPricing;

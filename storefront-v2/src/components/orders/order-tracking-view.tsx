@@ -42,6 +42,7 @@ export function OrderTrackingView() {
   const advanceOrderStage = useOrderStore((s) => s.advanceOrderStage);
 
   const [copiedResi, setCopiedResi] = useState(false);
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -55,18 +56,52 @@ export function OrderTrackingView() {
       ) ?? null
     : null;
 
-  const { data: fetchedOrder, isLoading: loadingRemote } = useQuery({
+  const { data: fetchedOrder, isLoading: loadingRemote, refetch } = useQuery({
     queryKey: ["order", orderNumber.toUpperCase()],
     queryFn: async () => {
       const record = await orderService.getOrder(orderNumber);
       saveOrder(record);
       return record;
     },
-    enabled: mounted && Boolean(orderNumber),
+    enabled: mounted && Boolean(orderNumber) && orderNumber.toUpperCase() !== "MLG-260801",
     retry: false,
   });
 
   const order = fetchedOrder ?? localOrder ?? null;
+  const isDemoOrder = order?.orderNumber.toUpperCase() === "MLG-260801";
+
+  const handleRefreshLiveStatus = async () => {
+    if (!order || isDemoOrder) return;
+    setRefreshingStatus(true);
+    try {
+      await orderService.checkPaymentStatus(order.orderNumber);
+      await refetch();
+    } catch {
+      await refetch();
+    } finally {
+      setRefreshingStatus(false);
+    }
+  };
+
+  const handlePayNow = async () => {
+    if (!order) return;
+    if (order.payment.paymentUrl) {
+      window.location.href = order.payment.paymentUrl;
+      return;
+    }
+    try {
+      const { paymentUrl } = await orderService.createPaymentInvoice({
+        orderNumber: order.orderNumber,
+        duitkuCode: order.payment.duitkuCode ?? undefined,
+        returnUrl: `${window.location.origin}/order-confirmation`,
+      });
+      if (paymentUrl) {
+        window.location.href = paymentUrl;
+      }
+    } catch {
+      await refetch();
+    }
+  };
 
   const handleCopyResi = async () => {
     if (!order) return;
@@ -135,14 +170,20 @@ export function OrderTrackingView() {
                   </p>
                   <p className="mt-0.5 text-sm text-wall/90">
                     Terima kasih, {order.address.recipientName}. Pesanan{" "}
-                    <b>{order.orderNumber}</b> telah kami terima dan resi{" "}
-                    <b>{order.trackingNumber}</b> telah diterbitkan.
+                    <b>{order.orderNumber}</b> telah tercatat di sistem kami
+                    {order.trackingNumber !== order.orderNumber
+                      ? ` dengan nomor resi ${order.trackingNumber}`
+                      : ""}.
                   </p>
                 </div>
                 <span className="rounded-full bg-gold px-3.5 py-1 font-mono text-xs font-semibold text-ink">
                   {order.payment.status === "paid"
                     ? "Pembayaran Terverifikasi"
-                    : "Bayar di Tempat (COD)"}
+                    : order.payment.status === "awaiting_cod"
+                      ? "Bayar di Tempat (COD)"
+                      : order.payment.status === "failed"
+                        ? "Pembayaran Gagal"
+                        : "Menunggu Pembayaran"}
                 </span>
               </div>
             )}
@@ -187,7 +228,17 @@ export function OrderTrackingView() {
                     </div>
                   </div>
 
-                  {!isDelivered && (
+                  {order.payment.status === "pending" && !isDemoOrder && (
+                    <button
+                      type="button"
+                      onClick={handlePayNow}
+                      className="h-11 rounded-full bg-gold px-5 font-mono text-xs font-semibold uppercase tracking-wider text-ink transition-opacity hover:opacity-90"
+                    >
+                      Bayar Sekarang &rarr;
+                    </button>
+                  )}
+
+                  {isDemoOrder && !isDelivered ? (
                     <button
                       type="button"
                       onClick={() => advanceOrderStage(order.orderNumber)}
@@ -195,7 +246,16 @@ export function OrderTrackingView() {
                     >
                       Simulasi Tahap Berikutnya &rarr;
                     </button>
-                  )}
+                  ) : !isDemoOrder ? (
+                    <button
+                      type="button"
+                      disabled={refreshingStatus}
+                      onClick={handleRefreshLiveStatus}
+                      className="h-11 rounded-full bg-ink px-5 font-mono text-xs font-semibold uppercase tracking-wider text-gold-light transition-opacity hover:opacity-90 disabled:opacity-60"
+                    >
+                      {refreshingStatus ? "Menyinkronkan..." : "Cek Status Live"}
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -268,8 +328,8 @@ export function OrderTrackingView() {
                 </h2>
 
                 <ol className="mt-5 space-y-5">
-                  {[...order.timeline].reverse().map((ev) => (
-                    <li key={ev.stage} className="relative flex gap-4">
+                  {[...order.timeline].reverse().map((ev, idx) => (
+                    <li key={`${ev.stage}-${idx}`} className="relative flex gap-4">
                       <div className="flex flex-col items-center">
                         <span
                           className={`mt-1 h-3 w-3 shrink-0 rounded-full ${
@@ -334,9 +394,14 @@ export function OrderTrackingView() {
                       {order.address.streetAddress}
                     </p>
                     <p className="text-xs text-muted">
-                      Kel. {order.address.subDistrict}, Kec.{" "}
-                      {order.address.district}, {order.address.city},{" "}
-                      {order.address.province} {order.address.postalCode}
+                      {[
+                        order.address.subDistrict ? `Kel. ${order.address.subDistrict}` : "",
+                        order.address.district ? `Kec. ${order.address.district}` : "",
+                        order.address.city,
+                        `${order.address.province} ${order.address.postalCode}`.trim(),
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                     </p>
                     {order.address.courierNote && (
                       <p className="mt-2 rounded-xl border border-dashed border-ink/15 bg-wall px-3 py-2 text-xs text-muted">
@@ -389,6 +454,22 @@ export function OrderTrackingView() {
                         {order.payment.channelLabel}
                       </dd>
                     </div>
+                    {order.payment.vaNumber && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Nomor Virtual Account</dt>
+                        <dd className="font-mono font-semibold text-gold-deep">
+                          {order.payment.vaNumber}
+                        </dd>
+                      </div>
+                    )}
+                    {order.payment.reference && (
+                      <div className="flex justify-between">
+                        <dt className="text-muted">Referensi Transaksi</dt>
+                        <dd className="font-mono text-ink">
+                          {order.payment.reference}
+                        </dd>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <dt className="text-muted">Subtotal</dt>
                       <dd className="font-mono text-ink">

@@ -24,8 +24,9 @@ class OrderController extends Controller
             $data = $request->validated();
             $data['source'] = 'storefront';
             $data['address'] = $data['shipping_address'];
-            $paymentMethod = $request->input('payment_method', 'VC');
-            unset($data['shipping_address']);
+            $paymentMethod = strtoupper((string) $request->input('payment_method', 'VC'));
+            $returnUrl = $data['return_url'] ?? null;
+            unset($data['shipping_address'], $data['return_url']);
 
             // Resolve authenticated customer if Bearer token is present
             $authHeader = $request->header('Authorization');
@@ -43,8 +44,34 @@ class OrderController extends Controller
 
             $order = $createOrder->execute($data);
 
-            // Auto-generate Duitku invoice for instant payment redirection
-            $paymentResult = $processPayment->execute($order, $paymentMethod);
+            if ($paymentMethod === 'COD') {
+                \App\Models\Payment::updateOrCreate(
+                    ['merchant_order_id' => $order->order_number],
+                    [
+                        'order_id' => $order->id,
+                        'payment_gateway' => 'cod',
+                        'reference' => 'COD-'.$order->order_number,
+                        'payment_method' => 'COD',
+                        'payment_method_name' => 'Cash on Delivery (COD)',
+                        'amount' => (int) $order->grand_total,
+                        'admin_fee' => 0,
+                        'net_amount' => (int) $order->grand_total,
+                        'status' => 'pending',
+                        'expires_at' => now()->addDays(7),
+                    ]
+                );
+                $order->order_status = \App\Enums\OrderStatus::Processing;
+                $order->save();
+                $paymentResult = [
+                    'payment_url' => null,
+                    'reference' => 'COD-'.$order->order_number,
+                    'va_number' => null,
+                    'qr_string' => null,
+                ];
+            } else {
+                // Auto-generate Duitku invoice for instant payment redirection
+                $paymentResult = $processPayment->execute($order, $paymentMethod, $returnUrl);
+            }
             $order->refresh();
             $order->load(['customer', 'items', 'address', 'payment', 'shipment']);
 

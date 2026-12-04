@@ -261,6 +261,7 @@ export function MobileProductSheet({
           <div
             ref={stageRef}
             className="mlg-m-stage"
+            onClick={() => setView(view === "front" ? "back" : "front")}
             onTouchStart={(e) => {
               swipeStartXRef.current = e.touches[0]?.clientX ?? null;
             }}
@@ -317,25 +318,19 @@ export function MobileProductSheet({
               <span>
                 No. <b>{pad(product.indexNumber)}</b> / {pad(totalCount)}
               </span>
-              <span>
-                {(activeColor?.variants ?? product.variants).filter((v) => v.isAvailable).length}/
-                {(activeColor?.variants ?? product.variants).length} sizes available
+              <span className="mlg-m-info-price">
+                {activeCompareAtPrice && activeCompareAtPrice > activePrice && (
+                  <span className="mr-1.5 font-normal text-muted line-through">
+                    {formatPrice(activeCompareAtPrice, product.currency)}
+                  </span>
+                )}
+                {formatPrice(activePrice, product.currency)}
               </span>
             </div>
 
             <h2 id="mlg-m-sheet-title" className="mlg-m-info-title">
               {product.name}
             </h2>
-            {activeCompareAtPrice && activeCompareAtPrice > activePrice && (
-              <p className="mb-1.5 font-mono text-xs text-muted">
-                <span className="mr-2 line-through">
-                  {formatPrice(activeCompareAtPrice, product.currency)}
-                </span>
-                <span className="font-semibold text-gold-deep">
-                  {formatPrice(activePrice, product.currency)}
-                </span>
-              </p>
-            )}
             <p className="mlg-m-info-desc">{product.description}</p>
 
             <div className="mlg-m-controls-row">

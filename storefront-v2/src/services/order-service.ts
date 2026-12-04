@@ -35,6 +35,25 @@ export interface BackofficeShippingRateDto {
   disabled_reason?: string | null;
 }
 
+export interface BackofficePaymentMethodDto {
+  code: string;
+  name: string;
+  image?: string;
+  fee?: number;
+}
+
+export interface PaymentChannelGroup {
+  category: PaymentCategory;
+  categoryLabel: string;
+  channels: Array<{
+    id: PaymentChannel;
+    duitkuCode: string;
+    label: string;
+    hint: string;
+    fee: number;
+  }>;
+}
+
 export interface BackofficeOrderResourceDto {
   order_number: string;
   created_at: string;
@@ -94,17 +113,34 @@ export interface BackofficeOrderResourceDto {
   }>;
 }
 
-const CHANNEL_TO_DUITKU: Record<PaymentChannel, string> = {
+export const CHANNEL_TO_DUITKU: Record<PaymentChannel, string> = {
   bca_va: "BC",
   mandiri_va: "M2",
-  bni_va: "I1",
+  bni_va: "B1",
   bri_va: "BR",
-  qris: "SP",
+  qris: "QR",
   gopay: "SP",
   ovo: "OV",
   dana: "DA",
   card_visa_mc: "VC",
   cod: "COD",
+};
+
+const DUITKU_TO_CHANNEL_META: Record<
+  string,
+  { category: PaymentCategory; channel: PaymentChannel; hint: string }
+> = {
+  BC: { category: "va", channel: "bca_va", hint: "Verifikasi otomatis" },
+  M2: { category: "va", channel: "mandiri_va", hint: "Livin' by Mandiri" },
+  B1: { category: "va", channel: "bni_va", hint: "BNI Mobile / ATM" },
+  I1: { category: "va", channel: "bni_va", hint: "BNI Mobile / ATM" },
+  BR: { category: "va", channel: "bri_va", hint: "BRImo & ATM" },
+  QR: { category: "ewallet", channel: "qris", hint: "Scan QRIS instan" },
+  SP: { category: "ewallet", channel: "gopay", hint: "QRIS / ShopeePay / GoPay" },
+  OV: { category: "ewallet", channel: "ovo", hint: "Push notification" },
+  DA: { category: "ewallet", channel: "dana", hint: "Saldo DANA instan" },
+  VC: { category: "card", channel: "card_visa_mc", hint: "Visa / Mastercard / JCB" },
+  COD: { category: "cod", channel: "cod", hint: "Bayar tunai / QR ke kurir" },
 };
 
 function mapDuitkuToChannel(code?: string | null): {
@@ -113,10 +149,8 @@ function mapDuitkuToChannel(code?: string | null): {
   label: string;
 } {
   const upper = (code ?? "VC").toUpperCase();
-  const found = Object.entries(CHANNEL_TO_DUITKU).find(
-    ([, duitkuCode]) => duitkuCode === upper,
-  );
-  const channel = (found?.[0] as PaymentChannel) ?? "card_visa_mc";
+  const meta = DUITKU_TO_CHANNEL_META[upper];
+  const channel = meta?.channel ?? "card_visa_mc";
   for (const group of PAYMENT_CHANNELS) {
     const match = group.channels.find((c) => c.id === channel);
     if (match) {
@@ -128,7 +162,7 @@ function mapDuitkuToChannel(code?: string | null): {
     }
   }
   return {
-    category: "card",
+    category: meta?.category ?? "card",
     channel,
     label: upper,
   };
@@ -140,16 +174,22 @@ function mapBackofficeStage(dto: BackofficeOrderResourceDto): ShippingStageKey {
   const fulCode = dto.fulfillment_status?.code;
   const shipStatus = dto.shipment?.status?.toLowerCase();
 
-  if (orderCode === "completed" || fulCode === "delivered" || shipStatus === "delivered") {
+  if (
+    orderCode === "completed" ||
+    fulCode === "delivered" ||
+    shipStatus === "delivered"
+  ) {
     return "delivered";
-  }
-  if (shipStatus === "courier_not_found" || shipStatus === "on_hold") {
-    return "in_transit";
   }
   if (shipStatus === "out_for_delivery") {
     return "out_for_delivery";
   }
-  if (shipStatus === "dropping_off" || shipStatus === "in_transit") {
+  if (
+    shipStatus === "dropping_off" ||
+    shipStatus === "in_transit" ||
+    shipStatus === "courier_not_found" ||
+    shipStatus === "on_hold"
+  ) {
     return "in_transit";
   }
   if (shipStatus === "picked" || fulCode === "fulfilled") {
@@ -172,7 +212,18 @@ export function mapBackofficeOrderToRecord(
     dto.shipping_address?.courier_name ||
     "Malega Express";
   const courierService = dto.shipment?.service || "REG";
-  const paymentMeta = mapDuitkuToChannel(dto.payment?.payment_method);
+  const duitkuCode = (dto.payment?.payment_method ?? "VC").toUpperCase();
+  const paymentMeta = mapDuitkuToChannel(duitkuCode);
+
+  const payStatusCode = dto.payment_status?.code;
+  const resolvedPayStatus: OrderRecord["payment"]["status"] =
+    payStatusCode === "paid"
+      ? "paid"
+      : payStatusCode === "failed"
+        ? "failed"
+        : duitkuCode === "COD"
+          ? "awaiting_cod"
+          : "pending";
 
   const rawHistory = dto.shipment?.tracking_history;
   const timeline =
@@ -185,12 +236,7 @@ export function mapBackofficeOrderToRecord(
           timestampIso: h.updated_at || dto.created_at,
           completed: true,
         }))
-      : buildTimelineUpTo(
-          stage,
-          dto.created_at,
-          city,
-          courierName,
-        );
+      : buildTimelineUpTo(stage, dto.created_at, city, courierName);
 
   const items: CartItem[] =
     dto.items?.length > 0
@@ -224,7 +270,10 @@ export function mapBackofficeOrderToRecord(
     estimatedArrivalText: "1–3 Hari Kerja",
     currentStage: stage,
     address: {
-      recipientName: dto.shipping_address?.recipient_name || dto.customer?.name || "Pelanggan",
+      recipientName:
+        dto.shipping_address?.recipient_name ||
+        dto.customer?.name ||
+        "Pelanggan",
       email: dto.customer?.email || "",
       phone: dto.shipping_address?.phone || dto.customer?.phone || "",
       label: "Rumah",
@@ -246,12 +295,12 @@ export function mapBackofficeOrderToRecord(
       category: paymentMeta.category,
       channel: paymentMeta.channel,
       channelLabel: dto.payment?.payment_method_name || paymentMeta.label,
-      status:
-        dto.payment_status?.code === "paid" || paymentMeta.channel !== "cod"
-          ? dto.payment_status?.code === "paid"
-            ? "paid"
-            : "awaiting_cod"
-          : "awaiting_cod",
+      status: resolvedPayStatus,
+      paymentUrl: dto.payment?.payment_url ?? null,
+      vaNumber: dto.payment?.va_number ?? null,
+      qrString: dto.payment?.qr_string ?? null,
+      reference: dto.payment?.reference ?? null,
+      duitkuCode,
     },
     items,
     pricing: {
@@ -292,7 +341,7 @@ export const orderService = {
       });
 
       if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-        return res.data.slice(0, 6).map((rate, idx) => {
+        return res.data.slice(0, 8).map((rate) => {
           const mappedCode: CourierCode =
             rate.tier === "instant"
               ? "instant_sameday"
@@ -307,9 +356,10 @@ export const orderService = {
                     : "jne_reg";
 
           return {
+            id: rate.id,
             code: mappedCode,
             name: rate.courier,
-            service: `${rate.service}${idx > 0 ? "" : ""}`,
+            service: rate.service,
             etaText: rate.etd.replace(/^Estimasi tiba:\s*/i, ""),
             baseCost: rate.cost,
             jabodetabekOnly: rate.disabled ?? false,
@@ -322,11 +372,89 @@ export const orderService = {
 
     return COURIER_OPTIONS.map((opt) => ({
       ...opt,
+      id: `local-${opt.code}`,
       baseCost: calculateCourierCost(
         opt.code,
         params.province,
         params.subtotalAfterDiscount,
       ),
+    }));
+  },
+
+  async getPaymentMethods(amount: number): Promise<PaymentChannelGroup[]> {
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        data: BackofficePaymentMethodDto[];
+      }>(`/payments/methods?amount=${Math.max(10000, Math.round(amount))}`);
+
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        const grouped: Record<PaymentCategory, PaymentChannelGroup> = {
+          va: {
+            category: "va",
+            categoryLabel: "Virtual Account (Cek Otomatis)",
+            channels: [],
+          },
+          ewallet: {
+            category: "ewallet",
+            categoryLabel: "QRIS & E-Wallet",
+            channels: [],
+          },
+          card: {
+            category: "card",
+            categoryLabel: "Kartu Kredit / Debit",
+            channels: [],
+          },
+          cod: {
+            category: "cod",
+            categoryLabel: "Bayar di Tempat (COD)",
+            channels: [
+              {
+                id: "cod",
+                duitkuCode: "COD",
+                label: "Cash on Delivery",
+                hint: "Bayar tunai / QR ke kurir",
+                fee: 0,
+              },
+            ],
+          },
+        };
+
+        for (const m of res.data) {
+          const code = (m.code || "").toUpperCase();
+          const meta = DUITKU_TO_CHANNEL_META[code];
+          if (!meta) continue;
+          const bucket = grouped[meta.category];
+          if (!bucket.channels.some((c) => c.duitkuCode === code)) {
+            bucket.channels.push({
+              id: meta.channel,
+              duitkuCode: code,
+              label: m.name || meta.channel,
+              hint: meta.hint,
+              fee: Number(m.fee ?? 0),
+            });
+          }
+        }
+
+        const groups = Object.values(grouped).filter(
+          (g) => g.channels.length > 0,
+        );
+        if (groups.length > 0) return groups;
+      }
+    } catch {
+      // Fallback to static channels if Backoffice is offline
+    }
+
+    return PAYMENT_CHANNELS.map((group) => ({
+      category: group.category,
+      categoryLabel: group.categoryLabel,
+      channels: group.channels.map((c) => ({
+        id: c.id,
+        duitkuCode: CHANNEL_TO_DUITKU[c.id] ?? "VC",
+        label: c.label,
+        hint: c.hint,
+        fee: 0,
+      })),
     }));
   },
 
@@ -373,13 +501,16 @@ export const orderService = {
     courierName: string;
     shippingCost: number;
     paymentChannel: PaymentChannel;
+    duitkuCode?: string;
     paymentChannelLabel: string;
     promoCode?: string | null;
     useInsurance: boolean;
     useGiftBox: boolean;
     items: CartItem[];
+    returnUrl?: string;
   }): Promise<{ order: OrderRecord; paymentUrl?: string | null }> {
-    const duitkuCode = CHANNEL_TO_DUITKU[params.paymentChannel] ?? "VC";
+    const duitkuCode =
+      params.duitkuCode || CHANNEL_TO_DUITKU[params.paymentChannel] || "VC";
     const fullLine1 = [
       params.address.streetAddress,
       params.address.subDistrict ? `Kel. ${params.address.subDistrict}` : "",
@@ -426,20 +557,23 @@ export const orderService = {
           (params.useInsurance ? INSURANCE_FEE : 0) +
           (params.useGiftBox ? GIFT_BOX_FEE : 0),
         voucher_code: params.promoCode || undefined,
-        notes: [
-          params.useInsurance ? "Asuransi Pengiriman" : "",
-          params.useGiftBox ? "Gift Hardbox" : "",
-          params.address.courierNote || "",
-        ]
-          .filter(Boolean)
-          .join(" | ") || undefined,
+        return_url: params.returnUrl || undefined,
+        notes:
+          [
+            params.useInsurance ? "Asuransi Pengiriman" : "",
+            params.useGiftBox ? "Gift Hardbox" : "",
+            params.address.courierNote || "",
+          ]
+            .filter(Boolean)
+            .join(" | ") || undefined,
       },
     });
 
     const order = mapBackofficeOrderToRecord(res.data, params.items);
     return {
       order,
-      paymentUrl: res.payment?.payment_url ?? res.data.payment?.payment_url ?? null,
+      paymentUrl:
+        res.payment?.payment_url ?? res.data.payment?.payment_url ?? null,
     };
   },
 
@@ -449,5 +583,51 @@ export const orderService = {
       data: BackofficeOrderResourceDto;
     }>(`/orders/${encodeURIComponent(orderNumber)}`);
     return mapBackofficeOrderToRecord(res.data);
+  },
+
+  async checkPaymentStatus(orderNumber: string): Promise<{
+    paymentStatus: string;
+    orderStatus: string;
+    paymentUrl?: string | null;
+  }> {
+    const res = await apiFetch<{
+      success: boolean;
+      data: {
+        payment_status: string;
+        order_status: string;
+        payment_url?: string | null;
+      };
+    }>(`/payments/status/${encodeURIComponent(orderNumber)}`);
+
+    return {
+      paymentStatus: res.data.payment_status,
+      orderStatus: res.data.order_status,
+      paymentUrl: res.data.payment_url ?? null,
+    };
+  },
+
+  async createPaymentInvoice(params: {
+    orderNumber: string;
+    duitkuCode?: string;
+    returnUrl?: string;
+  }): Promise<{ paymentUrl?: string | null; vaNumber?: string | null }> {
+    const res = await apiFetch<{
+      success: boolean;
+      data: {
+        payment_url?: string | null;
+        va_number?: string | null;
+      };
+    }>("/payments/invoice", {
+      method: "POST",
+      body: {
+        order_number: params.orderNumber,
+        payment_method: params.duitkuCode || "VC",
+        return_url: params.returnUrl || undefined,
+      },
+    });
+    return {
+      paymentUrl: res.data?.payment_url ?? null,
+      vaNumber: res.data?.va_number ?? null,
+    };
   },
 };

@@ -51,6 +51,17 @@ class StorefrontCheckoutRequest extends FormRequest
             'voucher_code' => ['nullable', 'string', 'max:50'],
             'voucher_codes' => ['nullable', 'array'],
             'voucher_codes.*' => ['string', 'max:50'],
+            'return_url' => [
+                'nullable',
+                'url',
+                function ($attribute, $value, $fail) {
+                    $host = parse_url($value, PHP_URL_HOST);
+                    $allowed = ['malega.my.id', 'store.malega.my.id', 'localhost', '127.0.0.1'];
+                    if (! in_array($host, $allowed, true) && ! str_ends_with((string) $host, '.malega.my.id')) {
+                        $fail('Domain tujuan pengalihan (return_url) tidak diizinkan untuk alasan keamanan.');
+                    }
+                },
+            ],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }

@@ -79,6 +79,7 @@ export function CheckoutView() {
 
   // Courier & Add-ons
   const [courierCode, setCourierCode] = useState<CourierCode>("sicepat_best");
+  const [selectedCourierId, setSelectedCourierId] = useState<string | null>(null);
   const [useInsurance, setUseInsurance] = useState(true);
   const [useGiftBox, setUseGiftBox] = useState(false);
 
@@ -87,6 +88,7 @@ export function CheckoutView() {
     useState<PaymentCategory>("va");
   const [paymentChannel, setPaymentChannel] =
     useState<PaymentChannel>("bca_va");
+  const [selectedDuitkuCode, setSelectedDuitkuCode] = useState<string>("BC");
 
   // Promo & Submission
   const [promoInput, setPromoInput] = useState(initialPromo);
@@ -135,7 +137,12 @@ export function CheckoutView() {
 
   const courierList = liveCouriers && liveCouriers.length > 0 ? liveCouriers : COURIER_OPTIONS;
   const selectedCourierObj =
-    courierList.find((c) => c.code === effectiveCourierCode) ?? courierList[0];
+    (selectedCourierId
+      ? courierList.find((c) => (c.id ?? c.code) === selectedCourierId && !(c.jabodetabekOnly && !inJabodetabek))
+      : null) ??
+    courierList.find((c) => c.code === effectiveCourierCode && !(c.jabodetabekOnly && !inJabodetabek)) ??
+    courierList.find((c) => !(c.jabodetabekOnly && !inJabodetabek)) ??
+    courierList[0];
 
   const shippingCost =
     liveCouriers && liveCouriers.length > 0
@@ -144,6 +151,47 @@ export function CheckoutView() {
   const insuranceCost = useInsurance ? INSURANCE_FEE : 0;
   const giftBoxCost = useGiftBox ? GIFT_BOX_FEE : 0;
   const total = afterDiscount + shippingCost + insuranceCost + giftBoxCost + 1000;
+
+  const { data: livePaymentGroups } = useQuery({
+    queryKey: ["payment-methods", total],
+    queryFn: () => orderService.getPaymentMethods(total),
+    enabled: mounted && safeItems.length > 0,
+    staleTime: 120_000,
+  });
+
+  const paymentGroups =
+    livePaymentGroups && livePaymentGroups.length > 0
+      ? livePaymentGroups
+      : PAYMENT_CHANNELS.map((group) => ({
+          category: group.category,
+          categoryLabel: group.categoryLabel,
+          channels: group.channels.map((c) => ({
+            id: c.id,
+            duitkuCode:
+              c.id === "bca_va"
+                ? "BC"
+                : c.id === "mandiri_va"
+                  ? "M2"
+                  : c.id === "bni_va"
+                    ? "B1"
+                    : c.id === "bri_va"
+                      ? "BR"
+                      : c.id === "qris"
+                        ? "QR"
+                        : c.id === "gopay"
+                          ? "SP"
+                          : c.id === "ovo"
+                            ? "OV"
+                            : c.id === "dana"
+                              ? "DA"
+                              : c.id === "cod"
+                                ? "COD"
+                                : "VC",
+            label: c.label,
+            hint: c.hint,
+            fee: 0,
+          })),
+        }));
 
   useEffect(() => {
     const code = initialPromo.trim().toUpperCase();
@@ -193,9 +241,10 @@ export function CheckoutView() {
 
   const handleCategoryChange = (cat: PaymentCategory) => {
     setPaymentCategory(cat);
-    const group = PAYMENT_CHANNELS.find((g) => g.category === cat);
+    const group = paymentGroups.find((g) => g.category === cat);
     if (group?.channels[0]) {
       setPaymentChannel(group.channels[0].id);
+      setSelectedDuitkuCode(group.channels[0].duitkuCode);
     }
   };
 
@@ -255,12 +304,18 @@ export function CheckoutView() {
 
     setSubmitting(true);
     try {
-      const paymentGroup = PAYMENT_CHANNELS.find(
+      const paymentGroup = paymentGroups.find(
         (g) => g.category === paymentCategory,
       );
-      const paymentChannelObj = paymentGroup?.channels.find(
-        (c) => c.id === paymentChannel,
-      );
+      const paymentChannelObj =
+        paymentGroup?.channels.find((c) => c.duitkuCode === selectedDuitkuCode) ??
+        paymentGroup?.channels.find((c) => c.id === paymentChannel) ??
+        paymentGroup?.channels[0];
+
+      const returnUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/order-confirmation`
+          : undefined;
 
       const { order, paymentUrl } = await orderService.checkout({
         address: {
@@ -278,12 +333,14 @@ export function CheckoutView() {
         },
         courierName: `${selectedCourierObj.name} (${selectedCourierObj.service})`,
         shippingCost,
-        paymentChannel,
+        paymentChannel: paymentChannelObj?.id ?? paymentChannel,
+        duitkuCode: paymentChannelObj?.duitkuCode ?? selectedDuitkuCode,
         paymentChannelLabel: paymentChannelObj?.label ?? paymentChannel,
         promoCode: appliedPromo,
         useInsurance,
         useGiftBox,
         items: safeItems,
+        returnUrl,
       });
 
       saveOrder(order);
@@ -615,19 +672,25 @@ export function CheckoutView() {
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {courierList.map((c) => {
+                    const rowKey = c.id ?? `${c.code}-${c.service}`;
                     const unavailable =
                       Boolean(c.jabodetabekOnly) && !inJabodetabek;
                     const cost =
                       liveCouriers && liveCouriers.length > 0
                         ? c.baseCost
                         : calculateCourierCost(c.code, province, afterDiscount);
-                    const selected = effectiveCourierCode === c.code;
+                    const selected =
+                      (selectedCourierObj.id ?? `${selectedCourierObj.code}-${selectedCourierObj.service}`) ===
+                      rowKey;
                     return (
                       <button
-                        key={`${c.code}-${c.service}`}
+                        key={rowKey}
                         type="button"
                         disabled={unavailable}
-                        onClick={() => setCourierCode(c.code)}
+                        onClick={() => {
+                          setCourierCode(c.code);
+                          setSelectedCourierId(c.id ?? c.code);
+                        }}
                         className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all ${
                           unavailable
                             ? "cursor-not-allowed border-dashed border-ink/15 bg-wall/50 opacity-50"
@@ -696,7 +759,7 @@ export function CheckoutView() {
                 </div>
 
                 <div className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                  {PAYMENT_CHANNELS.map((group) => (
+                  {paymentGroups.map((group) => (
                     <button
                       key={group.category}
                       type="button"
@@ -714,15 +777,20 @@ export function CheckoutView() {
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {(
-                    PAYMENT_CHANNELS.find((g) => g.category === paymentCategory)
+                    paymentGroups.find((g) => g.category === paymentCategory)
                       ?.channels ?? []
                   ).map((ch) => {
-                    const active = paymentChannel === ch.id;
+                    const active =
+                      selectedDuitkuCode === ch.duitkuCode ||
+                      paymentChannel === ch.id;
                     return (
                       <button
-                        key={ch.id}
+                        key={`${ch.id}-${ch.duitkuCode}`}
                         type="button"
-                        onClick={() => setPaymentChannel(ch.id)}
+                        onClick={() => {
+                          setPaymentChannel(ch.id);
+                          setSelectedDuitkuCode(ch.duitkuCode);
+                        }}
                         className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-all ${
                           active
                             ? "border-gold-deep bg-gold-soft ring-1 ring-gold-deep"

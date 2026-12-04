@@ -176,6 +176,10 @@
 }
 
 .mlg-m-tag-meta {
+  max-width: 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 6.5px;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -601,6 +605,14 @@
 
 .mlg-m-info-head b {
   color: var(--ink);
+}
+
+.mlg-m-info-price {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  text-transform: none;
 }
 
 .mlg-m-info-title {

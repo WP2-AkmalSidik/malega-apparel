@@ -133,10 +133,10 @@ export function AddToBagFeedback() {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-5 right-4 z-80 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full border border-gold/50 bg-ink px-4 py-2.5 text-wall shadow-2xl transition-all duration-300 md:bottom-auto md:top-20 md:right-8 ${
+      className={`fixed top-16 inset-x-4 z-80 flex items-center justify-between gap-3 rounded-full border border-gold/50 bg-ink px-4 py-2.5 text-wall shadow-2xl transition-all duration-300 md:inset-x-auto md:top-20 md:right-8 md:max-w-md ${
         toastVisible
           ? "translate-y-0 opacity-100"
-          : "pointer-events-none translate-y-2 opacity-0"
+          : "pointer-events-none -translate-y-2 opacity-0"
       }`}
     >
       <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-gold text-ink">
