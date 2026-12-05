@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Instrument_Serif, Inter_Tight } from "next/font/google";
+import { GoogleAuthProvider } from "@/providers/google-auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
 
@@ -34,7 +35,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${instrumentSerif.variable} ${interTight.variable} ${ibmPlexMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <QueryProvider>{children}</QueryProvider>
+        <QueryProvider>
+          <GoogleAuthProvider>{children}</GoogleAuthProvider>
+        </QueryProvider>
       </body>
     </html>
   );

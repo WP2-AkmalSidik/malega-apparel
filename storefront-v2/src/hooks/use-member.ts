@@ -79,6 +79,16 @@ export function useMember() {
     [setSession, invalidateMemberQueries],
   );
 
+  const loginWithGoogle = useCallback(
+    async (credential: string) => {
+      const res = await memberService.loginWithGoogle(credential);
+      setSession(res.token, res.customer);
+      await invalidateMemberQueries();
+      return res;
+    },
+    [setSession, invalidateMemberQueries],
+  );
+
   const logout = useCallback(async () => {
     await memberService.logout();
     clearSession();
@@ -166,6 +176,7 @@ export function useMember() {
     isRefreshingProfile: meQuery.isFetching,
     login,
     register,
+    loginWithGoogle,
     logout,
     updateProfile,
     updatePassword,

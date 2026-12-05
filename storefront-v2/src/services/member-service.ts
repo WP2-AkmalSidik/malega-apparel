@@ -41,7 +41,7 @@ export function mapMemberProfileDto(dto: MemberProfileDto): MemberProfile {
     id: dto.id,
     name: dto.name,
     email: dto.email,
-    phone: dto.phone,
+    phone: dto.phone ?? "",
     avatar: dto.avatar ?? null,
     membership_tier: dto.membership_tier || "Silver",
     marketing_opt_in: Boolean(dto.marketing_opt_in),
@@ -123,6 +123,48 @@ export const memberService = {
       customer: mapMemberProfileDto(res.data.customer),
       message: res.message,
     };
+  },
+
+  async loginWithGoogle(credential: string): Promise<{
+    token: string;
+    customer: MemberProfile;
+    message: string;
+  }> {
+    const res = await apiFetch<{
+      success: boolean;
+      message: string;
+      data: { token: string; customer: MemberProfileDto };
+    }>("/customers/google", {
+      method: "POST",
+      body: { credential },
+    });
+    setAuthToken(res.data.token);
+    return {
+      token: res.data.token,
+      customer: mapMemberProfileDto(res.data.customer),
+      message: res.message,
+    };
+  },
+
+  async getAuthConfig(): Promise<{
+    google_enabled: boolean;
+    google_client_id: string | null;
+  }> {
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        data?: {
+          google_enabled?: boolean;
+          google_client_id?: string | null;
+        };
+      }>("/customers/auth-config");
+      return {
+        google_enabled: Boolean(res?.data?.google_enabled),
+        google_client_id: res?.data?.google_client_id ?? null,
+      };
+    } catch {
+      return { google_enabled: false, google_client_id: null };
+    }
   },
 
   async logout(): Promise<void> {

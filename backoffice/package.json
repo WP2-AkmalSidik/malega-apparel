@@ -5,7 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "serv": "concurrently \"npm run dev\" \"php artisan serve\""
+        "serv": "concurrently \"npm run dev\" \"php artisan serve --port=8100\""
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

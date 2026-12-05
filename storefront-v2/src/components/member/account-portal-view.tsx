@@ -45,8 +45,8 @@ export function AccountPortalView() {
   const [addressNotice, setAddressNotice] = useState<string | null>(null);
 
   // Profile form state
-  const [profileName, setProfileName] = useState("");
-  const [profilePhone, setProfilePhone] = useState("");
+  const [profileName, setProfileName] = useState<string | null>(null);
+  const [profilePhone, setProfilePhone] = useState<string | null>(null);
   const [profileOptIn, setProfileOptIn] = useState<boolean | null>(null);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -117,8 +117,8 @@ export function AccountPortalView() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileMsg(null);
-    const resolvedName = (profileName || customer?.name || "").trim();
-    const resolvedPhone = (profilePhone || customer?.phone || "").trim();
+    const resolvedName = (profileName ?? customer?.name ?? "").trim();
+    const resolvedPhone = (profilePhone ?? customer?.phone ?? "").trim();
     const resolvedOptIn =
       profileOptIn !== null ? profileOptIn : Boolean(customer?.marketing_opt_in);
 
@@ -575,6 +575,13 @@ export function AccountPortalView() {
                       </div>
                     )}
 
+                    {!customer.phone && (
+                      <div className="rounded-xl border border-gold-deep/35 bg-gold-soft px-3.5 py-2.5 text-xs text-ink">
+                        Anda masuk menggunakan Google. Lengkapi nomor WhatsApp
+                        Anda agar notifikasi pengiriman &amp; resi lebih mudah.
+                      </div>
+                    )}
+
                     <div>
                       <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-muted">
                         Email Terdaftar
@@ -594,7 +601,7 @@ export function AccountPortalView() {
                       <input
                         type="text"
                         required
-                        value={profileName || customer.name}
+                        value={profileName ?? customer.name}
                         onChange={(e) => setProfileName(e.target.value)}
                         className="h-11 w-full rounded-xl border border-ink/15 bg-wall-highlight px-3.5 text-sm text-ink focus:border-gold-deep focus:outline-none"
                       />
@@ -607,8 +614,9 @@ export function AccountPortalView() {
                       <input
                         type="tel"
                         required
-                        value={profilePhone || customer.phone}
+                        value={profilePhone ?? customer.phone}
                         onChange={(e) => setProfilePhone(e.target.value)}
+                        placeholder="081234567890"
                         className="h-11 w-full rounded-xl border border-ink/15 bg-wall-highlight px-3.5 font-mono text-sm text-ink focus:border-gold-deep focus:outline-none"
                       />
                     </div>
@@ -648,7 +656,9 @@ export function AccountPortalView() {
                         Keamanan Akun
                       </span>
                       <h3 className="font-serif text-2xl text-ink">
-                        Ubah Kata Sandi
+                        {customer.has_password === false
+                          ? "Buat Kata Sandi Login Manual"
+                          : "Ubah Kata Sandi"}
                       </h3>
                     </div>
 

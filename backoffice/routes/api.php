@@ -38,6 +38,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/payments/status/{order_number}', [\App\Http\Controllers\Api\V1\PaymentController::class, 'status'])->name('payments.status')->middleware('throttle:60,1');
 
     // 4. Customer Authentication & Account Endpoints
+    Route::get('/customers/auth-config', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'authConfig'])->name('customers.auth-config');
     Route::post('/customers/register', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'register'])->name('customers.register')->middleware('throttle:10,1');
     Route::post('/customers/login', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'login'])->name('customers.login')->middleware('throttle:10,1');
     Route::post('/customers/google', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'google'])->name('customers.google')->middleware('throttle:15,1');

@@ -22,6 +22,22 @@ use Throwable;
 class CustomerAuthController extends Controller
 {
     /**
+     * Public auth configuration for storefronts (exposes only public OAuth client ID).
+     */
+    public function authConfig(): JsonResponse
+    {
+        $googleClientId = trim((string) config('services.google.client_id'));
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'google_enabled' => $googleClientId !== '',
+                'google_client_id' => $googleClientId !== '' ? $googleClientId : null,
+            ],
+        ]);
+    }
+
+    /**
      * Customer registration on Storefront.
      */
     public function register(Request $request): JsonResponse
@@ -570,6 +586,8 @@ class CustomerAuthController extends Controller
             /** @var Customer $customer */
             $customer = $result['customer'];
             $token = $result['token'];
+
+            $this->syncCustomerOrdersAndTier($customer);
 
             return response()->json([
                 'success' => true,

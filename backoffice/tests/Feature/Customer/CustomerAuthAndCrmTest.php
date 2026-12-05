@@ -254,4 +254,19 @@ class CustomerAuthAndCrmTest extends TestCase
         $platVoucher = collect($platRes->json('data'))->firstWhere('code', 'MEMBERONLY20');
         $this->assertTrue($platVoucher['eligible']);
     }
+
+    public function test_auth_config_endpoint_exposes_google_availability(): void
+    {
+        config(['services.google.client_id' => 'test-google-client-id.apps.googleusercontent.com']);
+
+        $this->getJson('/api/v1/customers/auth-config')
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'google_enabled' => true,
+                    'google_client_id' => 'test-google-client-id.apps.googleusercontent.com',
+                ],
+            ]);
+    }
 }

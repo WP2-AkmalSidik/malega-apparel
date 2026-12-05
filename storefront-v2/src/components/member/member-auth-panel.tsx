@@ -1,8 +1,10 @@
 "use client";
 
+import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
 import { useState } from "react";
 import { useMember } from "@/hooks/use-member";
 import { isValidIndonesianPhone } from "@/lib/order-builder";
+import { useGoogleAuthAvailability } from "@/providers/google-auth-provider";
 
 const INPUT_CLASS =
   "h-12 w-full rounded-2xl border border-ink/15 bg-wall px-4 text-base text-ink placeholder:text-muted transition-all focus:border-gold-deep focus:outline-none focus:ring-2 focus:ring-gold/25 sm:h-11 sm:rounded-xl sm:px-3.5 sm:text-sm";
@@ -18,7 +20,8 @@ export function MemberAuthPanel({
   compact = false,
   onSuccess,
 }: MemberAuthPanelProps) {
-  const { login, register } = useMember();
+  const { login, register, loginWithGoogle } = useMember();
+  const { isGoogleEnabled } = useGoogleAuthAvailability();
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [submitting, setSubmitting] = useState(false);
@@ -111,6 +114,35 @@ export function MemberAuthPanel({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleGoogleSuccess = async (res: CredentialResponse) => {
+    const credential = res.credential;
+    if (!credential) {
+      setErrorMsg("Kredensial autentikasi Google tidak diterima. Silakan coba lagi.");
+      return;
+    }
+
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await loginWithGoogle(credential);
+      onSuccess?.();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Autentikasi Google gagal. Silakan coba beberapa saat lagi.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleError = () => {
+    setErrorMsg(
+      "Autentikasi dengan Google dibatalkan atau gagal. Silakan coba kembali.",
+    );
   };
 
   return (
@@ -360,6 +392,40 @@ export function MemberAuthPanel({
               : "Daftar & Aktifkan Benefit Member"}
           </button>
         </form>
+      )}
+
+      {isGoogleEnabled && (
+        <div className="space-y-3 pt-1">
+          <div className="relative flex items-center justify-center">
+            <div className="h-px w-full border-t border-dashed border-ink/15" />
+            <span className="shrink-0 bg-wall-highlight px-3 font-mono text-[10px] uppercase tracking-widest text-muted">
+              {mode === "login"
+                ? "atau masuk 1-klik dengan Google"
+                : "atau daftar instan dengan Google"}
+            </span>
+            <div className="h-px w-full border-t border-dashed border-ink/15" />
+          </div>
+
+          <div className="flex min-h-[44px] w-full justify-center">
+            {submitting ? (
+              <div className="flex h-11 w-full items-center justify-center rounded-full border border-ink/15 bg-wall px-4 font-mono text-xs text-muted">
+                Memverifikasi akun Google...
+              </div>
+            ) : (
+              <div className="flex w-full justify-center">
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={handleGoogleError}
+                  useOneTap={false}
+                  theme="outline"
+                  shape="pill"
+                  size="large"
+                  text={mode === "login" ? "signin_with" : "signup_with"}
+                />
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Privilege Highlights */}

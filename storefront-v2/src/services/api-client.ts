@@ -52,15 +52,33 @@ export function setAuthToken(token: string | null): void {
 }
 
 export function getApiBaseUrl(): string {
-  if (typeof window !== "undefined") {
-    return (
-      process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1"
-    ).replace(/\/$/, "");
-  }
-  return (
-    process.env.API_INTERNAL_BASE_URL ??
+  const configured = (
     process.env.NEXT_PUBLIC_API_BASE_URL ??
+    process.env.NEXT_PUBLIC_BACKEND_API_URL ??
+    process.env.NEXT_PUBLIC_API_URL ??
     "http://127.0.0.1:8000/api/v1"
+  ).replace(/\/$/, "");
+
+  if (typeof window !== "undefined") {
+    const { hostname, protocol } = window.location;
+    const isLocalTarget =
+      configured.includes("127.0.0.1") || configured.includes("localhost");
+
+    // When accessed through tunnel domain (e.g. https://store.malega.my.id),
+    // avoid browser calling loopback 127.0.0.1 by switching to the Backoffice tunnel origin.
+    if (
+      isLocalTarget &&
+      hostname !== "localhost" &&
+      hostname !== "127.0.0.1" &&
+      hostname.endsWith("malega.my.id")
+    ) {
+      return `${protocol}//malega.my.id/api/v1`;
+    }
+    return configured;
+  }
+
+  return (
+    process.env.API_INTERNAL_BASE_URL ?? configured
   ).replace(/\/$/, "");
 }
 
