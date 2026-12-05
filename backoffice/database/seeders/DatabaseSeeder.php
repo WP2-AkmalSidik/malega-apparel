@@ -65,9 +65,11 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 5. Seed Wardrobe Catalog, Rich Inventory & Store Checkout Settings
+        // 5. Seed Wardrobe Catalog, Rich Inventory, Store Settings, Vouchers & Membership Tiers
         $this->call(WardrobeCatalogSeeder::class);
         $this->call(StoreSettingSeeder::class);
+        $this->call(VoucherSeeder::class);
+        $this->call(MembershipTierSeeder::class);
 
         // 6. Seed Sample Orders
         $this->call(OrderSeeder::class);

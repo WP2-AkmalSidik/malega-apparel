@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { MemberAuthModal } from "@/components/member/member-auth-modal";
+import { MemberVouchersPanel } from "@/components/member/member-vouchers-panel";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import {
@@ -19,10 +21,12 @@ import {
   FALLBACK_CHECKOUT_SETTINGS,
   useCheckoutSettings,
 } from "@/hooks/use-checkout-settings";
+import { useMember } from "@/hooks/use-member";
 import { isValidIndonesianPhone } from "@/lib/order-builder";
 import { orderService } from "@/services/order-service";
 import { useCartStore } from "@/stores/cart-store";
 import { useOrderStore } from "@/stores/order-store";
+import type { SavedAddress } from "@/types/member";
 import type {
   AddressLabel,
   CourierCode,
@@ -95,10 +99,18 @@ export function CheckoutView() {
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [promoMsg, setPromoMsg] = useState<string | null>(null);
+  const [showVoucherPicker, setShowVoucherPicker] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<
+    string | null
+  >(null);
+  const [saveAddressOnCheckout, setSaveAddressOnCheckout] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const settings = useCheckoutSettings() ?? FALLBACK_CHECKOUT_SETTINGS;
+  const { isAuthenticated, customer, addAddress } = useMember();
+  const autoFilledRef = useRef(false);
   const safeItems = mounted ? items : [];
   const activeCurrency = safeItems[0]?.currency ?? "IDR";
   const totalQty = safeItems.reduce((sum, it) => sum + it.quantity, 0);
@@ -264,25 +276,92 @@ export function CheckoutView() {
     }
   };
 
-  const handleApplyPromo = async () => {
-    const code = promoInput.trim().toUpperCase();
+  const applySavedAddress = useCallback(
+    (addr: SavedAddress, fallbackEmail?: string) => {
+      setSelectedSavedAddressId(addr.id);
+      setRecipientName(addr.recipientName);
+      setPhone(addr.phone);
+      if (fallbackEmail) setEmail(fallbackEmail);
+      setAddressLabel(addr.label);
+      if (addr.province) setProvince(addr.province);
+      if (addr.city) setCity(addr.city);
+      setDistrict(addr.district);
+      setSubDistrict(addr.subDistrict);
+      setPostalCode(addr.postalCode);
+      setStreetAddress(addr.streetAddress);
+      setCourierNote(addr.courierNote ?? "");
+      setSaveAddressOnCheckout(false);
+      if (
+        courierCode === "instant_sameday" &&
+        !isJabodetabek(addr.province, addr.city)
+      ) {
+        setCourierCode("jne_reg");
+      }
+    },
+    [courierCode],
+  );
+
+  useEffect(() => {
+    if (!mounted || !isAuthenticated || !customer || autoFilledRef.current) {
+      return;
+    }
+    autoFilledRef.current = true;
+    const defaultAddr =
+      customer.saved_addresses.find((a) => a.isDefault) ??
+      customer.saved_addresses[0] ??
+      null;
+
+    queueMicrotask(() => {
+      if (defaultAddr && !streetAddress.trim()) {
+        applySavedAddress(defaultAddr, email.trim() || customer.email);
+      } else {
+        if (!recipientName.trim() && customer.name) {
+          setRecipientName(customer.name);
+        }
+        if (!email.trim() && customer.email) {
+          setEmail(customer.email);
+        }
+        if (!phone.trim() && customer.phone) {
+          setPhone(customer.phone);
+        }
+      }
+    });
+  }, [
+    mounted,
+    isAuthenticated,
+    customer,
+    streetAddress,
+    recipientName,
+    email,
+    phone,
+    applySavedAddress,
+  ]);
+
+  const applyPromoCode = async (rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
     if (!code) return;
     const res = await orderService.validateVoucher({
       code,
       subtotal,
       shippingCost,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
+      email: email.trim() || customer?.email || undefined,
+      phone: phone.trim() || customer?.phone || undefined,
     });
     if (res.valid) {
+      setPromoInput(code);
       setAppliedPromo(code);
       setDiscountAmount(res.discountAmount);
       setPromoMsg(res.message);
+      setShowVoucherPicker(false);
     } else {
       setAppliedPromo(null);
       setDiscountAmount(0);
       setPromoMsg(res.message);
     }
+  };
+
+  const handleApplyPromo = async () => {
+    await applyPromoCode(promoInput);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -332,6 +411,30 @@ export function CheckoutView() {
         typeof window !== "undefined"
           ? `${window.location.origin}/order-confirmation`
           : undefined;
+
+      if (
+        isAuthenticated &&
+        !selectedSavedAddressId &&
+        saveAddressOnCheckout
+      ) {
+        try {
+          await addAddress({
+            label: addressLabel,
+            recipientName: recipientName.trim(),
+            phone: phone.trim(),
+            province,
+            city,
+            district: district.trim(),
+            subDistrict: subDistrict.trim(),
+            postalCode: postalCode.trim(),
+            streetAddress: streetAddress.trim(),
+            courierNote: courierNote.trim() || undefined,
+            isDefault: (customer?.saved_addresses.length ?? 0) === 0,
+          });
+        } catch {
+          // Non-blocking: saving address must not prevent order placement
+        }
+      }
 
       const { order, paymentUrl } = await orderService.checkout({
         address: {
@@ -445,13 +548,45 @@ export function CheckoutView() {
                 </div>
               )}
 
-              {/* 1. Data Penerima */}
+              {/* 1. Data Penerima & Member Quick Access */}
               <section className="rounded-3xl border border-[#dcd6cb] bg-wall-highlight/85 p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between border-b border-dashed border-ink/15 pb-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ink/15 pb-3">
                   <span className="font-mono text-xs uppercase tracking-widest text-gold-deep">
                     01 · Data Penerima
                   </span>
+                  {isAuthenticated && customer ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-deep/40 bg-gold-soft px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-ink">
+                      <span className="h-1.5 w-1.5 rounded-full bg-gold-deep" />
+                      <span>
+                        {customer.membership_tier} Member · {customer.name}
+                      </span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(true)}
+                      className="rounded-full border border-gold-deep/45 bg-gold-soft px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink transition-colors hover:bg-gold"
+                    >
+                      Masuk / Daftar Member
+                    </button>
+                  )}
                 </div>
+
+                {!isAuthenticated && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-deep/25 bg-wall/75 px-4 py-3 text-xs">
+                    <p className="text-muted">
+                      Punya akun Member Malega? Masuk untuk isi alamat tersimpan
+                      otomatis &amp; buka voucher eksklusif member.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(true)}
+                      className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-gold-deep hover:underline"
+                    >
+                      Masuk dengan Email &rarr;
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
@@ -536,6 +671,78 @@ export function CheckoutView() {
                     ))}
                   </div>
                 </div>
+
+                {isAuthenticated && customer && customer.saved_addresses.length > 0 && (
+                  <div className="mb-4 space-y-2 rounded-2xl border border-gold-deep/25 bg-wall/80 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-gold-deep">
+                        Pilih dari Buku Alamat Tersimpan ({customer.saved_addresses.length})
+                      </span>
+                      <Link
+                        href="/account"
+                        className="font-mono text-[10px] text-muted hover:text-ink hover:underline"
+                      >
+                        Kelola di Akun &rarr;
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {customer.saved_addresses.map((addr) => {
+                        const selected = selectedSavedAddressId === addr.id;
+                        return (
+                          <button
+                            key={addr.id}
+                            type="button"
+                            onClick={() => applySavedAddress(addr, customer.email)}
+                            className={`rounded-xl border p-2.5 text-left transition-all ${
+                              selected
+                                ? "border-gold-deep bg-gold-soft ring-1 ring-gold-deep"
+                                : "border-ink/12 bg-wall-highlight hover:border-gold-deep/50"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-mono text-[10px] font-semibold uppercase text-ink">
+                                {addr.label} · {addr.recipientName}
+                              </span>
+                              {addr.isDefault && (
+                                <span className="rounded-full bg-ink px-2 py-0.5 font-mono text-[9px] text-gold-light">
+                                  Utama
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 truncate text-xs text-muted">
+                              {addr.streetAddress}, {addr.city} {addr.postalCode}
+                            </p>
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSavedAddressId(null);
+                          setDistrict("");
+                          setSubDistrict("");
+                          setPostalCode("");
+                          setStreetAddress("");
+                          setCourierNote("");
+                          setSaveAddressOnCheckout(true);
+                        }}
+                        className={`rounded-xl border border-dashed p-2.5 text-left transition-all ${
+                          selectedSavedAddressId === null
+                            ? "border-gold-deep bg-gold-soft/45"
+                            : "border-ink/20 bg-wall-highlight/60 hover:border-gold-deep/50"
+                        }`}
+                      >
+                        <p className="font-mono text-[10px] font-semibold uppercase text-ink">
+                          + Gunakan Alamat Baru
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          Ketik alamat baru &amp; simpan otomatis ke akun
+                        </p>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
@@ -673,6 +880,21 @@ export function CheckoutView() {
                     />
                   </div>
                 </div>
+
+                {isAuthenticated && !selectedSavedAddressId && (
+                  <label className="mt-4 flex cursor-pointer items-center gap-2.5 border-t border-dashed border-ink/15 pt-3.5 text-xs text-ink">
+                    <input
+                      type="checkbox"
+                      checked={saveAddressOnCheckout}
+                      onChange={(e) => setSaveAddressOnCheckout(e.target.checked)}
+                      className="h-4 w-4 accent-gold-deep"
+                    />
+                    <span>
+                      Simpan alamat ini ke Buku Alamat Member agar checkout
+                      berikutnya lebih cepat
+                    </span>
+                  </label>
+                )}
               </section>
 
               {/* 3. Kurir & Layanan Pengiriman Nasional */}
@@ -911,6 +1133,42 @@ export function CheckoutView() {
                   </p>
                 )}
 
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowVoucherPicker((v) => !v)}
+                    className="font-mono text-[11px] text-gold-deep hover:underline"
+                  >
+                    {showVoucherPicker
+                      ? "Tutup daftar voucher"
+                      : "Lihat voucher member & promo tersedia"}
+                  </button>
+                  {!isAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(true)}
+                      className="font-mono text-[11px] text-ink underline decoration-gold-deep/60 underline-offset-2"
+                    >
+                      Masuk Member
+                    </button>
+                  )}
+                </div>
+
+                {showVoucherPicker && (
+                  <div className="mt-3 rounded-2xl border border-ink/12 bg-wall/75 p-3">
+                    <MemberVouchersPanel
+                      compact
+                      showTiers={false}
+                      subtotal={subtotal}
+                      appliedCode={appliedPromo}
+                      onSelectVoucher={(code) => {
+                        void applyPromoCode(code);
+                      }}
+                      onRequestAuth={() => setAuthModalOpen(true)}
+                    />
+                  </div>
+                )}
+
                 <dl className="mt-4 space-y-2 border-t border-dashed border-ink/15 pt-4 text-sm">
                   <div className="flex justify-between">
                     <dt className="text-muted">Subtotal</dt>
@@ -996,6 +1254,14 @@ export function CheckoutView() {
           </button>
         </div>
       )}
+
+      <MemberAuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={() => {
+          autoFilledRef.current = false;
+        }}
+      />
     </div>
   );
 }

@@ -44,6 +44,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('/customers/logout', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'logout'])->name('customers.logout');
     Route::get('/customers/me', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'me'])->name('customers.me');
     Route::put('/customers/profile', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'updateProfile'])->name('customers.profile');
+    Route::put('/customers/password', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'updatePassword'])->name('customers.password');
+    Route::get('/customers/addresses', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'addresses'])->name('customers.addresses.index');
+    Route::post('/customers/addresses', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'storeAddress'])->name('customers.addresses.store');
+    Route::put('/customers/addresses/{addressId}', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'updateAddress'])->name('customers.addresses.update');
+    Route::delete('/customers/addresses/{addressId}', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'destroyAddress'])->name('customers.addresses.destroy');
+    Route::patch('/customers/addresses/{addressId}/default', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'setDefaultAddress'])->name('customers.addresses.default');
     Route::post('/customers/wishlist', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'syncWishlist'])->name('customers.wishlist');
     Route::get('/customers/orders', [\App\Http\Controllers\Api\V1\CustomerAuthController::class, 'orders'])->name('customers.orders');
     Route::get('/customers/reviews', [\App\Http\Controllers\Api\V1\ProductReviewController::class, 'customerReviews'])->name('customers.reviews');

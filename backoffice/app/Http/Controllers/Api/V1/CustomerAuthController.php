@@ -34,7 +34,10 @@ class CustomerAuthController extends Controller
             'marketing_opt_in' => 'nullable|boolean',
         ]);
 
-        $existing = Customer::where('email', $validated['email'])->first();
+        $normalizedEmail = strtolower(trim($validated['email']));
+        $normalizedPhone = trim($validated['phone']);
+
+        $existing = Customer::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
 
         if ($existing) {
             return response()->json([
@@ -44,9 +47,9 @@ class CustomerAuthController extends Controller
         }
 
         $customer = Customer::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $validated['phone'],
+            'name' => trim($validated['name']),
+            'email' => $normalizedEmail,
+            'phone' => $normalizedPhone,
             'password' => $validated['password'],
             'marketing_opt_in' => $validated['marketing_opt_in'] ?? true,
             'membership_tier' => 'Silver',
@@ -63,18 +66,7 @@ class CustomerAuthController extends Controller
             'message' => 'Pendaftaran akun anggota Malega Apparel berhasil.',
             'data' => [
                 'token' => $token,
-                'customer' => [
-                    'id' => $customer->id,
-                    'name' => $customer->name,
-                    'email' => $customer->email,
-                    'phone' => $customer->phone,
-                    'membership_tier' => $customer->membership_tier,
-                    'marketing_opt_in' => $customer->marketing_opt_in,
-                    'total_orders' => $customer->total_orders_count,
-                    'total_spend' => $customer->total_spend_amount,
-                    'wishlist' => $customer->wishlist ?: [],
-                    'saved_addresses' => $customer->saved_addresses ?: [],
-                ],
+                'customer' => $this->formatCustomerPayload($customer->fresh()),
             ],
         ], 201);
     }
@@ -89,8 +81,9 @@ class CustomerAuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $query = $validated['email_or_phone'];
-        $customer = Customer::where('email', $query)
+        $query = trim($validated['email_or_phone']);
+        $normalizedEmail = strtolower($query);
+        $customer = Customer::whereRaw('LOWER(email) = ?', [$normalizedEmail])
             ->orWhere('phone', $query)
             ->first();
 
@@ -113,23 +106,14 @@ class CustomerAuthController extends Controller
         $customer->remember_token = $token;
         $customer->saveQuietly();
 
+        $this->syncCustomerOrdersAndTier($customer);
+
         return response()->json([
             'success' => true,
             'message' => 'Selamat datang kembali di Malega Apparel, '.$customer->name.'!',
             'data' => [
                 'token' => $token,
-                'customer' => [
-                    'id' => $customer->id,
-                    'name' => $customer->name,
-                    'email' => $customer->email,
-                    'phone' => $customer->phone,
-                    'membership_tier' => $customer->membership_tier,
-                    'marketing_opt_in' => $customer->marketing_opt_in,
-                    'total_orders' => $customer->total_orders_count,
-                    'total_spend' => $customer->total_spend_amount,
-                    'wishlist' => $customer->wishlist ?: [],
-                    'saved_addresses' => $customer->saved_addresses ?: [],
-                ],
+                'customer' => $this->formatCustomerPayload($customer->fresh()),
             ],
         ]);
     }
@@ -148,48 +132,16 @@ class CustomerAuthController extends Controller
             ], 401);
         }
 
-        // Auto-link any unassociated orders matching this customer's email or phone
-        if ($customer->email) {
-            Order::where(function ($q) use ($customer) {
-                $q->whereHas('customer', fn ($c) => $c->where('email', $customer->email))
-                  ->orWhereHas('address', fn ($a) => $a->where('phone', $customer->phone));
-            })
-            ->where('customer_id', '!=', $customer->id)
-            ->update(['customer_id' => $customer->id]);
-        }
-
-        // Dynamic accurate calculations
-        $paidOrders = $customer->orders()->whereIn('payment_status', ['paid', 'completed'])->get();
-        $realSpend = (int) $paidOrders->sum('grand_total');
-        $realCount = $customer->orders()->count();
-
-        if ($customer->total_spend_amount !== $realSpend || $customer->total_orders_count !== $realCount) {
-            $customer->total_spend_amount = $realSpend;
-            $customer->total_orders_count = $realCount;
-            $customer->updateMembershipTier();
-            $customer->saveQuietly();
-        }
+        $this->syncCustomerOrdersAndTier($customer);
 
         return response()->json([
             'success' => true,
-            'data' => [
-                'id' => $customer->id,
-                'name' => $customer->name,
-                'email' => $customer->email,
-                'phone' => $customer->phone,
-                'membership_tier' => $customer->membership_tier,
-                'marketing_opt_in' => $customer->marketing_opt_in,
-                'total_orders' => $customer->total_orders_count,
-                'total_spend' => $customer->total_spend_amount,
-                'formatted_spend' => $customer->formatted_total_spend,
-                'wishlist' => $customer->wishlist ?: [],
-                'saved_addresses' => $customer->saved_addresses ?: [],
-            ],
+            'data' => $this->formatCustomerPayload($customer->fresh()),
         ]);
     }
 
     /**
-     * Update customer profile & marketing preference.
+     * Update customer profile, marketing preference, or bulk saved addresses.
      */
     public function updateProfile(Request $request): JsonResponse
     {
@@ -206,20 +158,288 @@ class CustomerAuthController extends Controller
             'name' => 'nullable|string|max:150',
             'phone' => 'nullable|string|max:25',
             'marketing_opt_in' => 'nullable|boolean',
-            'saved_addresses' => 'nullable|array',
+            'saved_addresses' => 'nullable|array|max:20',
+            'saved_addresses.*.id' => 'nullable|string|max:64',
+            'saved_addresses.*.label' => 'nullable|string|max:40',
+            'saved_addresses.*.recipient_name' => 'nullable|string|max:150',
+            'saved_addresses.*.name' => 'nullable|string|max:150',
+            'saved_addresses.*.phone' => 'nullable|string|max:25',
+            'saved_addresses.*.province' => 'nullable|string|max:100',
+            'saved_addresses.*.city' => 'nullable|string|max:100',
+            'saved_addresses.*.district' => 'nullable|string|max:100',
+            'saved_addresses.*.sub_district' => 'nullable|string|max:100',
+            'saved_addresses.*.postal_code' => 'nullable|string|max:15',
+            'saved_addresses.*.postalCode' => 'nullable|string|max:15',
+            'saved_addresses.*.street_address' => 'nullable|string|max:500',
+            'saved_addresses.*.street' => 'nullable|string|max:500',
+            'saved_addresses.*.courier_note' => 'nullable|string|max:255',
+            'saved_addresses.*.is_default' => 'nullable|boolean',
+            'saved_addresses.*.isDefault' => 'nullable|boolean',
         ]);
 
-        $customer->update(array_filter([
-            'name' => $validated['name'] ?? $customer->name,
-            'phone' => $validated['phone'] ?? $customer->phone,
+        $normalizedAddresses = isset($validated['saved_addresses'])
+            ? $this->normalizeAddressCollection($validated['saved_addresses'])
+            : $customer->saved_addresses;
+
+        $customer->update([
+            'name' => isset($validated['name']) ? trim($validated['name']) : $customer->name,
+            'phone' => isset($validated['phone']) ? trim($validated['phone']) : $customer->phone,
             'marketing_opt_in' => isset($validated['marketing_opt_in']) ? (bool) $validated['marketing_opt_in'] : $customer->marketing_opt_in,
-            'saved_addresses' => $validated['saved_addresses'] ?? $customer->saved_addresses,
-        ], fn ($val) => ! is_null($val)));
+            'saved_addresses' => $normalizedAddresses,
+        ]);
 
         return response()->json([
             'success' => true,
             'message' => 'Profil dan preferensi berhasil diperbarui.',
-            'data' => $customer,
+            'data' => $this->formatCustomerPayload($customer->fresh()),
+        ]);
+    }
+
+    /**
+     * Update member account password securely.
+     */
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $customer = $this->resolveCustomerFromToken($request);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi tidak valid.',
+            ], 401);
+        }
+
+        $validated = $request->validate([
+            'current_password' => $customer->password ? 'required|string' : 'nullable|string',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        if ($customer->password && ! Hash::check($validated['current_password'], $customer->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kata sandi saat ini tidak sesuai.',
+            ], 422);
+        }
+
+        $customer->update([
+            'password' => $validated['password'],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi akun berhasil diperbarui.',
+        ]);
+    }
+
+    /**
+     * List saved shipping addresses for authenticated member.
+     */
+    public function addresses(Request $request): JsonResponse
+    {
+        $customer = $this->resolveCustomerFromToken($request);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi tidak valid.',
+            ], 401);
+        }
+
+        $addresses = $this->normalizeAddressCollection($customer->saved_addresses ?: []);
+
+        return response()->json([
+            'success' => true,
+            'data' => $addresses,
+        ]);
+    }
+
+    /**
+     * Add a new saved shipping address for authenticated member.
+     */
+    public function storeAddress(Request $request): JsonResponse
+    {
+        $customer = $this->resolveCustomerFromToken($request);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi tidak valid.',
+            ], 401);
+        }
+
+        $validated = $this->validateSingleAddress($request);
+        $addresses = $this->normalizeAddressCollection($customer->saved_addresses ?: []);
+
+        if (count($addresses) >= 20) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Maksimal 20 alamat tersimpan per akun.',
+            ], 422);
+        }
+
+        $newEntry = $this->normalizeAddressEntry($validated);
+        if (empty($addresses)) {
+            $newEntry['is_default'] = true;
+            $newEntry['isDefault'] = true;
+        } elseif ($newEntry['is_default']) {
+            $addresses = array_map(function ($addr) {
+                $addr['is_default'] = false;
+                $addr['isDefault'] = false;
+                return $addr;
+            }, $addresses);
+        }
+
+        $addresses[] = $newEntry;
+        $addresses = $this->normalizeAddressCollection($addresses);
+        $customer->update(['saved_addresses' => $addresses]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Alamat pengiriman berhasil disimpan.',
+            'data' => [
+                'address' => $newEntry,
+                'saved_addresses' => $addresses,
+            ],
+        ], 201);
+    }
+
+    /**
+     * Update an existing saved shipping address.
+     */
+    public function updateAddress(Request $request, string $addressId): JsonResponse
+    {
+        $customer = $this->resolveCustomerFromToken($request);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi tidak valid.',
+            ], 401);
+        }
+
+        $validated = $this->validateSingleAddress($request);
+        $addresses = $this->normalizeAddressCollection($customer->saved_addresses ?: []);
+        $found = false;
+        $updatedEntry = null;
+
+        foreach ($addresses as $idx => $addr) {
+            if (($addr['id'] ?? '') === $addressId) {
+                $found = true;
+                $updatedEntry = $this->normalizeAddressEntry($validated, $addressId);
+                $addresses[$idx] = $updatedEntry;
+                break;
+            }
+        }
+
+        if (! $found) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Alamat tersimpan tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($updatedEntry['is_default']) {
+            $addresses = array_map(function ($addr) use ($addressId) {
+                $isTarget = ($addr['id'] ?? '') === $addressId;
+                $addr['is_default'] = $isTarget;
+                $addr['isDefault'] = $isTarget;
+                return $addr;
+            }, $addresses);
+        }
+
+        $addresses = $this->normalizeAddressCollection($addresses);
+        $customer->update(['saved_addresses' => $addresses]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Alamat pengiriman berhasil diperbarui.',
+            'data' => [
+                'address' => $updatedEntry,
+                'saved_addresses' => $addresses,
+            ],
+        ]);
+    }
+
+    /**
+     * Delete a saved shipping address.
+     */
+    public function destroyAddress(Request $request, string $addressId): JsonResponse
+    {
+        $customer = $this->resolveCustomerFromToken($request);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi tidak valid.',
+            ], 401);
+        }
+
+        $addresses = $this->normalizeAddressCollection($customer->saved_addresses ?: []);
+        $filtered = array_values(array_filter(
+            $addresses,
+            fn ($addr) => ($addr['id'] ?? '') !== $addressId
+        ));
+
+        if (count($filtered) === count($addresses)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Alamat tersimpan tidak ditemukan.',
+            ], 404);
+        }
+
+        $filtered = $this->normalizeAddressCollection($filtered);
+        $customer->update(['saved_addresses' => $filtered]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Alamat berhasil dihapus dari buku alamat.',
+            'data' => [
+                'saved_addresses' => $filtered,
+            ],
+        ]);
+    }
+
+    /**
+     * Mark a saved shipping address as default.
+     */
+    public function setDefaultAddress(Request $request, string $addressId): JsonResponse
+    {
+        $customer = $this->resolveCustomerFromToken($request);
+
+        if (! $customer) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi tidak valid.',
+            ], 401);
+        }
+
+        $addresses = $this->normalizeAddressCollection($customer->saved_addresses ?: []);
+        $found = false;
+
+        foreach ($addresses as $idx => $addr) {
+            $isTarget = ($addr['id'] ?? '') === $addressId;
+            if ($isTarget) {
+                $found = true;
+            }
+            $addresses[$idx]['is_default'] = $isTarget;
+            $addresses[$idx]['isDefault'] = $isTarget;
+        }
+
+        if (! $found) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Alamat tersimpan tidak ditemukan.',
+            ], 404);
+        }
+
+        $customer->update(['saved_addresses' => $addresses]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Alamat utama berhasil diperbarui.',
+            'data' => [
+                'saved_addresses' => $addresses,
+            ],
         ]);
     }
 
@@ -269,15 +489,7 @@ class CustomerAuthController extends Controller
             ], 401);
         }
 
-        // Auto-link any unassociated orders matching this customer's email or phone
-        if ($customer->email) {
-            Order::where(function ($q) use ($customer) {
-                $q->whereHas('customer', fn ($c) => $c->where('email', $customer->email))
-                  ->orWhereHas('address', fn ($a) => $a->where('phone', $customer->phone));
-            })
-            ->where('customer_id', '!=', $customer->id)
-            ->update(['customer_id' => $customer->id]);
-        }
+        $this->syncCustomerOrdersAndTier($customer);
 
         $orders = $customer->orders()
             ->with(['items', 'payment', 'shipment', 'address'])
@@ -364,19 +576,7 @@ class CustomerAuthController extends Controller
                 'message' => 'Selamat datang di Malega Apparel, '.$customer->name.'!',
                 'data' => [
                     'token' => $token,
-                    'customer' => [
-                        'id' => $customer->id,
-                        'name' => $customer->name,
-                        'email' => $customer->email,
-                        'phone' => $customer->phone,
-                        'avatar' => $customer->avatar,
-                        'membership_tier' => $customer->membership_tier,
-                        'marketing_opt_in' => $customer->marketing_opt_in,
-                        'total_orders' => $customer->total_orders_count,
-                        'total_spend' => $customer->total_spend_amount,
-                        'wishlist' => $customer->wishlist ?: [],
-                        'saved_addresses' => $customer->saved_addresses ?: [],
-                    ],
+                    'customer' => $this->formatCustomerPayload($customer->fresh()),
                 ],
             ]);
         } catch (AuthenticationException $e) {
@@ -470,5 +670,163 @@ class CustomerAuthController extends Controller
         }
 
         return $customer;
+    }
+
+    /**
+     * Auto-link historical guest orders matching email/phone and recompute spend + tier.
+     */
+    protected function syncCustomerOrdersAndTier(Customer $customer): void
+    {
+        if ($customer->email || $customer->phone) {
+            Order::where(function ($q) use ($customer) {
+                if ($customer->email) {
+                    $q->whereHas('customer', fn ($c) => $c->whereRaw('LOWER(email) = ?', [strtolower($customer->email)]));
+                }
+                if ($customer->phone) {
+                    $q->orWhereHas('address', fn ($a) => $a->where('phone', $customer->phone));
+                }
+            })
+            ->where('customer_id', '!=', $customer->id)
+            ->update(['customer_id' => $customer->id]);
+        }
+
+        $paidOrders = $customer->orders()->whereIn('payment_status', ['paid', 'completed'])->get();
+        $realSpend = (int) $paidOrders->sum('grand_total');
+        $realCount = $customer->orders()->count();
+
+        if ($realCount > 0 || $realSpend > 0) {
+            $effectiveSpend = max((int) $customer->total_spend_amount, $realSpend);
+            $effectiveCount = max((int) $customer->total_orders_count, $realCount);
+
+            if ($customer->total_spend_amount !== $effectiveSpend || $customer->total_orders_count !== $effectiveCount) {
+                $customer->total_spend_amount = $effectiveSpend;
+                $customer->total_orders_count = $effectiveCount;
+                $customer->updateMembershipTier();
+                $customer->saveQuietly();
+            }
+        }
+    }
+
+    /**
+     * Consistent serialized member profile payload.
+     *
+     * @return array<string, mixed>
+     */
+    protected function formatCustomerPayload(Customer $customer): array
+    {
+        return [
+            'id' => $customer->id,
+            'name' => $customer->name,
+            'email' => $customer->email,
+            'phone' => $customer->phone,
+            'avatar' => $customer->avatar,
+            'membership_tier' => $customer->membership_tier,
+            'marketing_opt_in' => (bool) $customer->marketing_opt_in,
+            'total_orders' => (int) $customer->total_orders_count,
+            'total_spend' => (int) $customer->total_spend_amount,
+            'formatted_spend' => $customer->formatted_total_spend,
+            'has_password' => ! empty($customer->password),
+            'wishlist' => $customer->wishlist ?: [],
+            'saved_addresses' => $this->normalizeAddressCollection($customer->saved_addresses ?: []),
+        ];
+    }
+
+    /**
+     * Validate request payload for single saved address CRUD.
+     *
+     * @return array<string, mixed>
+     */
+    protected function validateSingleAddress(Request $request): array
+    {
+        return $request->validate([
+            'label' => 'nullable|string|max:40',
+            'recipient_name' => 'required_without:name|string|max:150',
+            'name' => 'required_without:recipient_name|string|max:150',
+            'phone' => 'required|string|max:25',
+            'province' => 'required|string|max:100',
+            'city' => 'required|string|max:100',
+            'district' => 'nullable|string|max:100',
+            'sub_district' => 'nullable|string|max:100',
+            'postal_code' => 'required_without:postalCode|string|max:15',
+            'postalCode' => 'required_without:postal_code|string|max:15',
+            'street_address' => 'required_without:street|string|max:500',
+            'street' => 'required_without:street_address|string|max:500',
+            'courier_note' => 'nullable|string|max:255',
+            'is_default' => 'nullable|boolean',
+            'isDefault' => 'nullable|boolean',
+        ]);
+    }
+
+    /**
+     * Normalize a single address object while staying backward-compatible with Storefront v1 & v2 keys.
+     *
+     * @param array<string, mixed> $entry
+     * @return array<string, mixed>
+     */
+    protected function normalizeAddressEntry(array $entry, ?string $fallbackId = null): array
+    {
+        $recipient = trim((string) ($entry['recipient_name'] ?? $entry['name'] ?? ''));
+        $street = trim((string) ($entry['street_address'] ?? $entry['street'] ?? ''));
+        $postal = trim((string) ($entry['postal_code'] ?? $entry['postalCode'] ?? ''));
+        $isDefault = (bool) ($entry['is_default'] ?? $entry['isDefault'] ?? false);
+        $id = trim((string) ($entry['id'] ?? $fallbackId ?? ''));
+
+        if ($id === '') {
+            $id = 'addr_'.Str::random(10);
+        }
+
+        return [
+            'id' => $id,
+            'label' => trim((string) ($entry['label'] ?? 'Rumah')) ?: 'Rumah',
+            'recipient_name' => $recipient,
+            'name' => $recipient,
+            'phone' => trim((string) ($entry['phone'] ?? '')),
+            'province' => trim((string) ($entry['province'] ?? '')),
+            'city' => trim((string) ($entry['city'] ?? '')),
+            'district' => trim((string) ($entry['district'] ?? '')),
+            'sub_district' => trim((string) ($entry['sub_district'] ?? '')),
+            'postal_code' => $postal,
+            'postalCode' => $postal,
+            'street_address' => $street,
+            'street' => $street,
+            'courier_note' => isset($entry['courier_note']) ? trim((string) $entry['courier_note']) : '',
+            'is_default' => $isDefault,
+            'isDefault' => $isDefault,
+        ];
+    }
+
+    /**
+     * Normalize saved address list and guarantee at most one default entry.
+     *
+     * @param array<int, mixed> $items
+     * @return array<int, array<string, mixed>>
+     */
+    protected function normalizeAddressCollection(array $items): array
+    {
+        $normalized = [];
+        $hasDefault = false;
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $entry = $this->normalizeAddressEntry($item);
+            if ($entry['is_default']) {
+                if ($hasDefault) {
+                    $entry['is_default'] = false;
+                    $entry['isDefault'] = false;
+                } else {
+                    $hasDefault = true;
+                }
+            }
+            $normalized[] = $entry;
+        }
+
+        if (! $hasDefault && count($normalized) > 0) {
+            $normalized[0]['is_default'] = true;
+            $normalized[0]['isDefault'] = true;
+        }
+
+        return $normalized;
     }
 }

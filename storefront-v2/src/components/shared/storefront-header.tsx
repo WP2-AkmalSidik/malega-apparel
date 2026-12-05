@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { AddToBagFeedback } from "@/components/shared/add-to-bag-feedback";
 import { CartDrawer } from "@/components/shared/cart-drawer";
+import { useMember } from "@/hooks/use-member";
 import { useCartStore } from "@/stores/cart-store";
 
 export type CategoryFilter = "all" | "tees" | "shirts" | "knitwear" | "fleece";
@@ -32,6 +33,7 @@ export function StorefrontHeader({
 }: StorefrontHeaderProps) {
   const items = useCartStore((s) => s.items);
   const openDrawer = useCartStore((s) => s.openDrawer);
+  const { isAuthenticated, customer } = useMember();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -41,6 +43,7 @@ export function StorefrontHeader({
   const totalQty = mounted
     ? items.reduce((sum, item) => sum + item.quantity, 0)
     : 0;
+  const memberFirstName = customer?.name?.trim().split(/\s+/)[0] || "Member";
 
   return (
     <>
@@ -64,12 +67,26 @@ export function StorefrontHeader({
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 md:order-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:order-3">
             <Link
               href="/orders"
               className="rounded-full px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider text-wall/75 transition-colors hover:text-gold-light sm:px-3 sm:text-xs"
             >
               Lacak
+            </Link>
+            <Link
+              href="/account"
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider transition-colors sm:px-3 sm:text-xs ${
+                isAuthenticated
+                  ? "border border-gold/40 bg-gold/15 text-gold-light hover:bg-gold/25"
+                  : "text-wall/75 hover:text-gold-light"
+              }`}
+              aria-label={isAuthenticated ? `Akun member ${customer?.name}` : "Masuk atau daftar member"}
+            >
+              {isAuthenticated && (
+                <span className="h-1.5 w-1.5 rounded-full bg-gold" />
+              )}
+              <span>{isAuthenticated ? memberFirstName : "Member"}</span>
             </Link>
             <Link
               href="/bag"

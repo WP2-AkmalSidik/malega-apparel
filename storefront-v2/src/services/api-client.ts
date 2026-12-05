@@ -16,6 +16,40 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+export const AUTH_TOKEN_STORAGE_KEY = "malega_member_token_v2";
+
+let inMemoryAuthToken: string | null = null;
+
+export function getAuthToken(): string | null {
+  if (inMemoryAuthToken) return inMemoryAuthToken;
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+      if (stored) {
+        inMemoryAuthToken = stored;
+        return stored;
+      }
+    } catch {
+      // Ignore storage access errors in private contexts
+    }
+  }
+  return null;
+}
+
+export function setAuthToken(token: string | null): void {
+  inMemoryAuthToken = token;
+  if (typeof window !== "undefined") {
+    try {
+      if (token) {
+        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+}
 
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
@@ -77,6 +111,8 @@ export async function apiFetch<T>(
     url = `${base}${normalizedPath}`;
   }
 
+  const token = getAuthToken();
+
   try {
     const response = await fetch(url, {
       ...rest,
@@ -84,6 +120,7 @@ export async function apiFetch<T>(
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -96,8 +133,18 @@ export async function apiFetch<T>(
         const errPayload = (await response.json()) as {
           message?: string;
           code?: string;
+          errors?: Record<string, string[]>;
         };
-        if (errPayload.message) errorMessage = errPayload.message;
+        if (errPayload.errors) {
+          const firstFieldErrors = Object.values(errPayload.errors)[0];
+          if (Array.isArray(firstFieldErrors) && firstFieldErrors[0]) {
+            errorMessage = firstFieldErrors[0];
+          } else if (errPayload.message) {
+            errorMessage = errPayload.message;
+          }
+        } else if (errPayload.message) {
+          errorMessage = errPayload.message;
+        }
         if (errPayload.code) errorCode = errPayload.code;
       } catch {
         // Ignore non-JSON error responses

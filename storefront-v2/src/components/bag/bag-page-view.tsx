@@ -3,8 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { MemberAuthModal } from "@/components/member/member-auth-modal";
+import { MemberVouchersPanel } from "@/components/member/member-vouchers-panel";
 import { formatPrice } from "@/lib/format";
 import { useCheckoutSettings } from "@/hooks/use-checkout-settings";
+import { useMember } from "@/hooks/use-member";
 import { orderService } from "@/services/order-service";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
@@ -27,10 +30,13 @@ export function BagPageView() {
     () => false,
   );
 
+  const { isAuthenticated, customer } = useMember();
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
+  const [showVoucherPicker, setShowVoucherPicker] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const safeItems = mounted ? items : [];
   const activeCurrency = safeItems[0]?.currency ?? "IDR";
@@ -52,24 +58,32 @@ export function BagPageView() {
       ? Math.max(0, freeShippingThreshold - discountedSubtotal)
       : 0;
 
-  const handleApplyPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = promoInput.trim().toUpperCase();
+  const applyPromoCode = async (rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
     if (!code) return;
     const res = await orderService.validateVoucher({
       code,
       subtotal,
       shippingCost: shippingFee,
+      email: customer?.email,
+      phone: customer?.phone,
     });
     if (res.valid) {
+      setPromoInput(code);
       setAppliedPromo(code);
       setDiscountAmount(res.discountAmount);
       setPromoFeedback(res.message);
+      setShowVoucherPicker(false);
     } else {
       setAppliedPromo(null);
       setDiscountAmount(0);
       setPromoFeedback(res.message);
     }
+  };
+
+  const handleApplyPromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await applyPromoCode(promoInput);
   };
 
   const checkoutHref = appliedPromo
@@ -299,6 +313,42 @@ export function BagPageView() {
                       {promoFeedback}
                     </p>
                   )}
+
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowVoucherPicker((v) => !v)}
+                      className="font-mono text-[11px] text-gold-deep hover:underline"
+                    >
+                      {showVoucherPicker
+                        ? "Tutup daftar voucher"
+                        : "Lihat voucher member & promo tersedia"}
+                    </button>
+                    {!isAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={() => setAuthModalOpen(true)}
+                        className="font-mono text-[11px] text-ink underline decoration-gold-deep/60 underline-offset-2"
+                      >
+                        Masuk Member
+                      </button>
+                    )}
+                  </div>
+
+                  {showVoucherPicker && (
+                    <div className="mt-3 rounded-2xl border border-ink/12 bg-wall/75 p-3">
+                      <MemberVouchersPanel
+                        compact
+                        showTiers={false}
+                        subtotal={subtotal}
+                        appliedCode={appliedPromo}
+                        onSelectVoucher={(code) => {
+                          void applyPromoCode(code);
+                        }}
+                        onRequestAuth={() => setAuthModalOpen(true)}
+                      />
+                    </div>
+                  )}
                 </form>
 
                 <dl className="mt-5 space-y-2.5 border-t border-dashed border-ink/15 pt-4 text-sm">
@@ -350,12 +400,17 @@ export function BagPageView() {
           >
             <span>Lanjut ke Checkout ({totalQty})</span>
             <span className="flex h-9 items-center gap-2 rounded-full bg-gold px-4 font-mono text-xs font-semibold text-ink">
-              <span>${total}</span>
+              <span>{formatPrice(total, activeCurrency)}</span>
               <span>&rarr;</span>
             </span>
           </Link>
         </div>
       )}
+
+      <MemberAuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+      />
     </div>
   );
 }
