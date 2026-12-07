@@ -339,4 +339,126 @@ class BiteshipIntegrationTest extends TestCase
             ->assertSee($this->sampleOrder->order_number)
             ->assertSee('JNE-PUBLIC-9988');
     }
+
+    public function test_shipping_areas_and_live_rates_use_area_id_variant_weight_and_free_threshold(): void
+    {
+        \App\Models\StoreSetting::updateCheckoutFees([
+            'free_shipping_threshold' => 500000,
+        ]);
+
+        Http::fake([
+            'https://api.biteship.com/v1/maps/areas*' => Http::response([
+                'success' => true,
+                'areas' => [
+                    [
+                        'id' => 'IDNP6IDNC426IDND5147IDZ46196',
+                        'name' => 'Tamansari, Kota Tasikmalaya, Jawa Barat. 46196',
+                        'administrative_division_level_1_name' => 'Jawa Barat',
+                        'administrative_division_level_2_name' => 'Kota Tasikmalaya',
+                        'administrative_division_level_3_name' => 'Tamansari',
+                        'administrative_division_level_4_name' => 'Sukahurip',
+                        'postal_code' => 46196,
+                    ],
+                ],
+            ], 200),
+            'https://api.biteship.com/v1/rates/couriers' => Http::response([
+                'success' => true,
+                'pricing' => [
+                    [
+                        'courier_name' => 'JNE',
+                        'courier_code' => 'jne',
+                        'courier_service_name' => 'REG',
+                        'courier_service_code' => 'reg',
+                        'price' => 22000,
+                        'duration' => '2 - 3 hari',
+                    ],
+                    [
+                        'courier_name' => 'SiCepat',
+                        'courier_code' => 'sicepat',
+                        'courier_service_name' => 'BEST',
+                        'courier_service_code' => 'best',
+                        'price' => 31000,
+                        'duration' => '1 hari',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        // 1. Area lookup
+        $this->getJson('/api/v1/shipping/areas?q=Tamansari')
+            ->assertOk()
+            ->assertJsonPath('source', 'biteship_live')
+            ->assertJsonPath('data.0.area_id', 'IDNP6IDNC426IDND5147IDZ46196')
+            ->assertJsonPath('data.0.postal_code', '46196')
+            ->assertJsonPath('data.0.district', 'Tamansari');
+
+        // 2. Live rates with destination_area_id & DB variant weight + free shipping threshold met
+        $ratesRes = $this->postJson('/api/v1/shipping/rates', [
+            'destination_area_id' => 'IDNP6IDNC426IDND5147IDZ46196',
+            'destination_postal_code' => '46196',
+            'destination_city' => 'Kota Tasikmalaya',
+            'destination_province' => 'Jawa Barat',
+            'subtotal' => 600000,
+            'items' => [
+                ['variant_id' => $this->variant->id, 'quantity' => 2],
+            ],
+        ]);
+
+        $ratesRes->assertOk()
+            ->assertJsonPath('source', 'biteship_live')
+            ->assertJsonPath('total_weight_grams', 600) // 2 x 300g from DB variant
+            ->assertJsonPath('free_shipping_applied', true);
+
+        $jneReg = collect($ratesRes->json('data'))->firstWhere('id', 'biteship-jne-reg');
+        $this->assertEquals(0, $jneReg['cost']);
+        $this->assertEquals(22000, $jneReg['original_cost']);
+        $this->assertTrue($jneReg['is_free_shipping']);
+
+        Http::assertSent(function ($request) {
+            if (! str_contains($request->url(), '/rates/couriers')) {
+                return true;
+            }
+            $data = $request->data();
+            return ($data['destination_area_id'] ?? null) === 'IDNP6IDNC426IDND5147IDZ46196'
+                && ($data['items'][0]['weight'] ?? 0) === 300;
+        });
+    }
+
+    public function test_checkout_persists_area_id_and_create_biteship_shipment_passes_destination_area_id(): void
+    {
+        Http::fake([
+            'https://api.biteship.com/v1/orders' => Http::response([
+                'success' => true,
+                'id' => 'biteship_ord_area_01',
+                'status' => 'confirmed',
+                'courier' => [
+                    'tracking_id' => 'trck_area_01',
+                    'waybill_id' => 'JNE-TSM-777888',
+                    'company' => 'jne',
+                    'type' => 'reg',
+                    'shipment_fee' => 22000,
+                ],
+            ], 200),
+        ]);
+
+        $this->sampleOrder->address->update([
+            'postal_code' => '46196',
+            'area_id' => 'IDNP6IDNC426IDND5147IDZ46196',
+        ]);
+
+        app(CreateBiteshipShipmentAction::class)->execute($this->sampleOrder->fresh(['address', 'customer', 'items.variant']), [
+            'courier_company' => 'jne',
+            'courier_type' => 'reg',
+            'user_id' => $this->adminUser->id,
+        ]);
+
+        Http::assertSent(function ($request) {
+            if (! str_contains($request->url(), '/v1/orders')) {
+                return true;
+            }
+            $data = $request->data();
+            return ($data['destination_area_id'] ?? null) === 'IDNP6IDNC426IDND5147IDZ46196'
+                && ($data['destination_postal_code'] ?? 0) === 46196;
+        });
+    }
 }

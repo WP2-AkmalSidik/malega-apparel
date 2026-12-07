@@ -46,6 +46,41 @@ class BiteshipService
     }
 
     /**
+     * Search Indonesian administrative areas (Kecamatan/Kelurahan/Postal Code) via Biteship Maps API.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function searchAreas(string $input, string $countries = 'ID', string $type = 'single'): array
+    {
+        $query = trim($input);
+        if ($query === '') {
+            return [];
+        }
+
+        try {
+            $response = $this->client()->get("{$this->baseUrl}/maps/areas", [
+                'countries' => $countries,
+                'input' => $query,
+                'type' => $type,
+            ]);
+
+            if ($response->successful()) {
+                return $response->json('areas', []) ?: [];
+            }
+
+            Log::warning('Biteship searchAreas failed', [
+                'status' => $response->status(),
+                'query' => $query,
+            ]);
+
+            return [];
+        } catch (Exception $e) {
+            Log::warning('Biteship searchAreas exception: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Check rates from multiple couriers.
      *
      * @param array<string, mixed> $payload

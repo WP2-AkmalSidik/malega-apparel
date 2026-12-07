@@ -56,6 +56,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/customers/reviews', [\App\Http\Controllers\Api\V1\ProductReviewController::class, 'customerReviews'])->name('customers.reviews');
 
     // 5. Logistics & Shipping Endpoints (Biteship)
+    Route::get('/shipping/areas', [\App\Http\Controllers\Api\V1\ShippingController::class, 'areas'])->name('shipping.areas')->middleware('throttle:60,1');
     Route::post('/shipping/rates', [\App\Http\Controllers\Api\V1\ShippingController::class, 'rates'])->name('shipping.rates');
     Route::post('/webhooks/biteship', [\App\Http\Controllers\Api\V1\BiteshipWebhookController::class, 'handle'])->name('webhooks.biteship');
     Route::post('/webhooks/duitku', [\App\Http\Controllers\Api\V1\DuitkuWebhookController::class, 'handle'])->name('webhooks.duitku');

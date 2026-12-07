@@ -280,8 +280,30 @@ class OrderIndex extends Component
     {
         $this->selectedOrderId = $orderId;
         $order = Order::with(['address'])->findOrFail($orderId);
-        $this->fulfillmentCourier = $order->address?->courier_name ?? 'JNE';
+        $rawCourier = (string) ($order->address?->courier_name ?? '');
+        $this->fulfillmentCourier = $rawCourier !== '' ? $rawCourier : 'JNE';
         $this->fulfillmentTrackingNumber = $order->address?->tracking_number ?? '';
+
+        $lowerCourier = strtolower($rawCourier);
+        if (str_contains($lowerCourier, 'sicepat')) {
+            $this->biteshipCourier = 'sicepat';
+            $this->biteshipService = str_contains($lowerCourier, 'best') ? 'best' : 'reg';
+        } elseif (str_contains($lowerCourier, 'j&t') || str_contains($lowerCourier, 'jnt')) {
+            $this->biteshipCourier = 'jnt';
+            $this->biteshipService = 'ez';
+        } elseif (str_contains($lowerCourier, 'anteraja')) {
+            $this->biteshipCourier = 'anteraja';
+            $this->biteshipService = str_contains($lowerCourier, 'next') ? 'next_day' : 'reg';
+        } elseif (str_contains($lowerCourier, 'gojek') || str_contains($lowerCourier, 'gosend')) {
+            $this->biteshipCourier = 'gojek';
+            $this->biteshipService = 'instant';
+        } elseif (str_contains($lowerCourier, 'grab')) {
+            $this->biteshipCourier = 'grab';
+            $this->biteshipService = 'instant';
+        } elseif (str_contains($lowerCourier, 'jne')) {
+            $this->biteshipCourier = 'jne';
+            $this->biteshipService = str_contains($lowerCourier, 'yes') ? 'yes' : 'reg';
+        }
 
         $this->dispatch('open-modal-order-detail-modal');
     }

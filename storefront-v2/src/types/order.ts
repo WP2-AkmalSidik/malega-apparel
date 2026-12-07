@@ -12,8 +12,19 @@ export interface IndonesianShippingAddress {
   district: string; // Kecamatan
   subDistrict: string; // Kelurahan / Desa
   postalCode: string; // 5 digits
+  areaId?: string;
   streetAddress: string; // Jalan, No. Rumah, RT/RW
   courierNote?: string;
+}
+
+export interface ShippingAreaOption {
+  area_id: string;
+  name: string;
+  province: string;
+  city: string;
+  district: string;
+  sub_district: string;
+  postal_code: string;
 }
 
 export type CourierCode =
@@ -27,10 +38,15 @@ export type CourierCode =
 export interface CourierOption {
   id?: string;
   code: CourierCode;
+  courierCode?: string;
+  serviceCode?: string;
   name: string;
   service: string;
   etaText: string;
   baseCost: number;
+  originalCost?: number;
+  isFreeShipping?: boolean;
+  rateSource?: "biteship_live" | "fallback";
   jabodetabekOnly?: boolean;
 }
 

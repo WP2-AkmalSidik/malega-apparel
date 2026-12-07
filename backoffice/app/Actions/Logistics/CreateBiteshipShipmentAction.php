@@ -85,6 +85,13 @@ class CreateBiteshipShipmentAction
             'items' => $items,
         ];
 
+        if (! empty($origin['area_id'])) {
+            $payload['origin_area_id'] = (string) $origin['area_id'];
+        }
+        if (! empty($address->area_id)) {
+            $payload['destination_area_id'] = (string) $address->area_id;
+        }
+
         // 2. Call Biteship Create Order API
         $biteshipRes = $this->biteshipService->createOrder($payload);
 

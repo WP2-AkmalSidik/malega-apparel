@@ -298,6 +298,7 @@ class CreateOrderAction
                 'city' => $addr['city'] ?? '-',
                 'province' => $addr['province'] ?? '-',
                 'postal_code' => $addr['postal_code'] ?? '-',
+                'area_id' => $addr['area_id'] ?? null,
                 'courier_name' => $addr['courier_name'] ?? null,
                 'tracking_number' => null,
             ]);

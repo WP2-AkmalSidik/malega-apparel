@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MemberAuthModal } from "@/components/member/member-auth-modal";
 import { MemberVouchersPanel } from "@/components/member/member-vouchers-panel";
+import { BiteshipAreaPicker } from "@/components/shared/biteship-area-picker";
 import { HookSvg } from "@/components/shared/hook-svg";
 import { StorefrontHeader } from "@/components/shared/storefront-header";
 import {
@@ -32,6 +33,7 @@ import type {
   CourierCode,
   PaymentCategory,
   PaymentChannel,
+  ShippingAreaOption,
 } from "@/types/order";
 
 const emptySubscribe = () => () => {};
@@ -78,6 +80,7 @@ export function CheckoutView() {
   const [district, setDistrict] = useState("");
   const [subDistrict, setSubDistrict] = useState("");
   const [postalCode, setPostalCode] = useState("");
+  const [areaId, setAreaId] = useState<string | undefined>(undefined);
   const [streetAddress, setStreetAddress] = useState("");
   const [courierNote, setCourierNote] = useState("");
 
@@ -127,19 +130,28 @@ export function CheckoutView() {
       ? "jne_reg"
       : courierCode;
 
-  const { data: liveCouriers } = useQuery({
+  const cleanPostalForRates = /^\d{5}$/.test(postalCode.trim())
+    ? postalCode.trim()
+    : "12730";
+  const weightSignature = safeItems
+    .map((i) => `${i.sku}:${i.quantity}:${i.weightGrams ?? 350}`)
+    .join(",");
+
+  const { data: shippingRatesData, isFetching: fetchingShippingRates } = useQuery({
     queryKey: [
       "shipping-rates",
-      postalCode.trim() || "12730",
+      areaId ?? "",
+      cleanPostalForRates,
       city,
       province,
       afterDiscount,
-      totalQty,
+      weightSignature,
       settings.free_shipping_threshold,
     ],
     queryFn: () =>
       orderService.getShippingRates({
-        postalCode: postalCode.trim() || "12730",
+        areaId,
+        postalCode: cleanPostalForRates,
         city,
         province,
         subtotalAfterDiscount: afterDiscount,
@@ -150,6 +162,7 @@ export function CheckoutView() {
     staleTime: 60_000,
   });
 
+  const liveCouriers = shippingRatesData?.rates;
   const courierList = liveCouriers && liveCouriers.length > 0 ? liveCouriers : COURIER_OPTIONS;
   const selectedCourierObj =
     (selectedCourierId
@@ -243,9 +256,17 @@ export function CheckoutView() {
   const currentProvinceObj =
     INDONESIA_PROVINCES.find((p) => p.name === province) ??
     INDONESIA_PROVINCES[0];
+  const provinceOptions = INDONESIA_PROVINCES.some((p) => p.name === province)
+    ? INDONESIA_PROVINCES.map((p) => p.name)
+    : [province, ...INDONESIA_PROVINCES.map((p) => p.name)].filter(Boolean);
+  const cityOptions = currentProvinceObj.cities.includes(city)
+    ? currentProvinceObj.cities
+    : [city, ...currentProvinceObj.cities].filter(Boolean);
 
   const handleProvinceChange = (nextProv: string) => {
     setProvince(nextProv);
+    setAreaId(undefined);
+    setSelectedCourierId(null);
     const found = INDONESIA_PROVINCES.find((p) => p.name === nextProv);
     const nextCity = found?.cities[0] ?? "";
     setCity(nextCity);
@@ -259,12 +280,25 @@ export function CheckoutView() {
 
   const handleCityChange = (nextCity: string) => {
     setCity(nextCity);
+    setAreaId(undefined);
+    setSelectedCourierId(null);
     if (
       courierCode === "instant_sameday" &&
       !isJabodetabek(province, nextCity)
     ) {
       setCourierCode("jne_reg");
     }
+  };
+
+  const handleAreaSelected = (area: ShippingAreaOption) => {
+    if (area.province) setProvince(area.province);
+    if (area.city) setCity(area.city);
+    if (area.district) setDistrict(area.district);
+    if (area.sub_district) setSubDistrict(area.sub_district);
+    if (area.postal_code) setPostalCode(area.postal_code);
+    setAreaId(area.area_id);
+    setSelectedSavedAddressId(null);
+    setSelectedCourierId(null);
   };
 
   const handleCategoryChange = (cat: PaymentCategory) => {
@@ -288,8 +322,10 @@ export function CheckoutView() {
       setDistrict(addr.district);
       setSubDistrict(addr.subDistrict);
       setPostalCode(addr.postalCode);
+      setAreaId(addr.areaId);
       setStreetAddress(addr.streetAddress);
       setCourierNote(addr.courierNote ?? "");
+      setSelectedCourierId(null);
       setSaveAddressOnCheckout(false);
       if (
         courierCode === "instant_sameday" &&
@@ -427,6 +463,7 @@ export function CheckoutView() {
             district: district.trim(),
             subDistrict: subDistrict.trim(),
             postalCode: postalCode.trim(),
+            areaId: areaId || undefined,
             streetAddress: streetAddress.trim(),
             courierNote: courierNote.trim() || undefined,
             isDefault: (customer?.saved_addresses.length ?? 0) === 0,
@@ -447,10 +484,13 @@ export function CheckoutView() {
           district: district.trim(),
           subDistrict: subDistrict.trim(),
           postalCode: postalCode.trim(),
+          areaId: areaId || undefined,
           streetAddress: streetAddress.trim(),
           courierNote: courierNote.trim() || undefined,
         },
         courierName: `${selectedCourierObj.name} (${selectedCourierObj.service})`,
+        courierCompany: selectedCourierObj.courierCode,
+        courierType: selectedCourierObj.serviceCode,
         shippingCost,
         paymentChannel: paymentChannelObj?.id ?? paymentChannel,
         duitkuCode: paymentChannelObj?.duitkuCode ?? selectedDuitkuCode,
@@ -720,6 +760,8 @@ export function CheckoutView() {
                         type="button"
                         onClick={() => {
                           setSelectedSavedAddressId(null);
+                          setAreaId(undefined);
+                          setSelectedCourierId(null);
                           setDistrict("");
                           setSubDistrict("");
                           setPostalCode("");
@@ -744,6 +786,14 @@ export function CheckoutView() {
                   </div>
                 )}
 
+                <div className="mb-4 rounded-2xl border border-gold-deep/25 bg-wall/75 p-3.5">
+                  <BiteshipAreaPicker
+                    areaId={areaId}
+                    postalCode={postalCode}
+                    onSelectArea={handleAreaSelected}
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
@@ -758,9 +808,9 @@ export function CheckoutView() {
                       onChange={(e) => handleProvinceChange(e.target.value)}
                       className={SELECT_CLASS}
                     >
-                      {INDONESIA_PROVINCES.map((p) => (
-                        <option key={p.name} value={p.name}>
-                          {p.name}
+                      {provinceOptions.map((pName) => (
+                        <option key={pName} value={pName}>
+                          {pName}
                         </option>
                       ))}
                     </select>
@@ -779,7 +829,7 @@ export function CheckoutView() {
                       onChange={(e) => handleCityChange(e.target.value)}
                       className={SELECT_CLASS}
                     >
-                      {currentProvinceObj.cities.map((c) => (
+                      {cityOptions.map((c) => (
                         <option key={c} value={c}>
                           {c}
                         </option>
@@ -855,9 +905,11 @@ export function CheckoutView() {
                       maxLength={5}
                       required
                       value={postalCode}
-                      onChange={(e) =>
-                        setPostalCode(e.target.value.replace(/\D/g, ""))
-                      }
+                      onChange={(e) => {
+                        setPostalCode(e.target.value.replace(/\D/g, ""));
+                        setAreaId(undefined);
+                        setSelectedCourierId(null);
+                      }}
                       placeholder="12190"
                       className={MONO_FIELD_CLASS}
                     />
@@ -899,12 +951,34 @@ export function CheckoutView() {
 
               {/* 3. Kurir & Layanan Pengiriman Nasional */}
               <section className="rounded-3xl border border-[#dcd6cb] bg-wall-highlight/85 p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between border-b border-dashed border-ink/15 pb-3">
-                  <span className="font-mono text-xs uppercase tracking-widest text-gold-deep">
-                    03 · Kurir &amp; Pengiriman
-                  </span>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ink/15 pb-3">
+                  <div>
+                    <span className="font-mono text-xs uppercase tracking-widest text-gold-deep">
+                      03 · Kurir &amp; Pengiriman
+                    </span>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-muted">
+                      <span
+                        className={`rounded-full px-2 py-0.5 uppercase tracking-wider ${
+                          shippingRatesData?.source === "biteship_live"
+                            ? "bg-emerald-900/10 text-emerald-900"
+                            : "bg-gold-soft text-ink"
+                        }`}
+                      >
+                        {fetchingShippingRates
+                          ? "Menghitung Ongkir..."
+                          : shippingRatesData?.source === "biteship_live"
+                            ? "Tarif Live Biteship"
+                            : "Estimasi Tarif Kurir"}
+                      </span>
+                      {shippingRatesData?.totalWeightGrams ? (
+                        <span>
+                          Berat Paket: {shippingRatesData.totalWeightGrams}g
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
                   <span className="font-mono text-[11px] text-muted">
-                    Tujuan: {city}
+                    Tujuan: {city} ({cleanPostalForRates})
                   </span>
                 </div>
 

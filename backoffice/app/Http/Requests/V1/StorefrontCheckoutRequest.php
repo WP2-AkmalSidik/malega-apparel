@@ -44,7 +44,10 @@ class StorefrontCheckoutRequest extends FormRequest
             'shipping_address.city' => ['required', 'string', 'max:100'],
             'shipping_address.province' => ['required', 'string', 'max:100'],
             'shipping_address.postal_code' => ['required', 'string', 'max:20'],
+            'shipping_address.area_id' => ['nullable', 'string', 'max:120'],
             'shipping_address.courier_name' => ['nullable', 'string', 'max:100'],
+            'courier_company' => ['nullable', 'string', 'max:50'],
+            'courier_type' => ['nullable', 'string', 'max:50'],
 
             'shipping_total' => ['nullable', 'integer', 'min:0'],
             'service_fee' => ['nullable', 'integer', 'min:0'],

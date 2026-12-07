@@ -24,6 +24,7 @@ class OrderAddress extends Model
         'city',
         'province',
         'postal_code',
+        'area_id',
         'courier_name',
         'tracking_number',
     ];

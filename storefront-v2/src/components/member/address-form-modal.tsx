@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BiteshipAreaPicker } from "@/components/shared/biteship-area-picker";
 import { INDONESIA_PROVINCES } from "@/data/indonesia-shipping";
 import { isValidIndonesianPhone } from "@/lib/order-builder";
 import type { SavedAddress } from "@/types/member";
-import type { AddressLabel } from "@/types/order";
+import type { AddressLabel, ShippingAreaOption } from "@/types/order";
 
 const ADDRESS_LABELS: AddressLabel[] = [
   "Rumah",
@@ -94,6 +95,9 @@ function AddressFormModalBody({
   const [postalCode, setPostalCode] = useState(
     editingAddress?.postalCode ?? "",
   );
+  const [areaId, setAreaId] = useState<string | undefined>(
+    editingAddress?.areaId,
+  );
   const [streetAddress, setStreetAddress] = useState(
     editingAddress?.streetAddress ?? "",
   );
@@ -109,14 +113,27 @@ function AddressFormModalBody({
   const provObj =
     INDONESIA_PROVINCES.find((p) => p.name === province) ??
     INDONESIA_PROVINCES[0];
+  const provinceOptions = INDONESIA_PROVINCES.some((p) => p.name === province)
+    ? INDONESIA_PROVINCES.map((p) => p.name)
+    : [province, ...INDONESIA_PROVINCES.map((p) => p.name)].filter(Boolean);
   const cityOptions = provObj.cities.includes(city)
     ? provObj.cities
     : [city, ...provObj.cities].filter(Boolean);
 
   const handleProvinceChange = (nextProv: string) => {
     setProvince(nextProv);
+    setAreaId(undefined);
     const found = INDONESIA_PROVINCES.find((p) => p.name === nextProv);
     setCity(found?.cities[0] ?? "");
+  };
+
+  const handleAreaSelected = (area: ShippingAreaOption) => {
+    if (area.province) setProvince(area.province);
+    if (area.city) setCity(area.city);
+    if (area.district) setDistrict(area.district);
+    if (area.sub_district) setSubDistrict(area.sub_district);
+    if (area.postal_code) setPostalCode(area.postal_code);
+    setAreaId(area.area_id);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -155,6 +172,7 @@ function AddressFormModalBody({
         district: district.trim(),
         subDistrict: subDistrict.trim(),
         postalCode: postalCode.trim(),
+        areaId: areaId || undefined,
         streetAddress: streetAddress.trim(),
         courierNote: courierNote.trim() || undefined,
         isDefault,
@@ -240,6 +258,15 @@ function AddressFormModalBody({
             </div>
           </div>
 
+          <div className="rounded-2xl border border-gold-deep/25 bg-wall/70 p-3">
+            <BiteshipAreaPicker
+              compact
+              areaId={areaId}
+              postalCode={postalCode}
+              onSelectArea={handleAreaSelected}
+            />
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-muted">
@@ -278,9 +305,9 @@ function AddressFormModalBody({
                 onChange={(e) => handleProvinceChange(e.target.value)}
                 className={FIELD_CLASS}
               >
-                {INDONESIA_PROVINCES.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
+                {provinceOptions.map((pName) => (
+                  <option key={pName} value={pName}>
+                    {pName}
                   </option>
                 ))}
               </select>
@@ -292,7 +319,10 @@ function AddressFormModalBody({
               </label>
               <select
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
+                onChange={(e) => {
+                  setCity(e.target.value);
+                  setAreaId(undefined);
+                }}
                 className={FIELD_CLASS}
               >
                 {cityOptions.map((c) => (
@@ -357,7 +387,10 @@ function AddressFormModalBody({
                 maxLength={5}
                 required
                 value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => {
+                  setPostalCode(e.target.value.replace(/\D/g, ""));
+                  setAreaId(undefined);
+                }}
                 placeholder="12190"
                 className={`${FIELD_CLASS} font-mono`}
               />

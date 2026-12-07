@@ -25,6 +25,7 @@ return [
         'address' => env('BITESHIP_ORIGIN_ADDRESS', 'Jl. Kemang Raya No. 10, Jakarta Selatan'),
         'note' => env('BITESHIP_ORIGIN_NOTE', 'Gudang Utama Malega Apparel'),
         'postal_code' => (int) env('BITESHIP_ORIGIN_POSTAL_CODE', 12430),
+        'area_id' => env('BITESHIP_ORIGIN_AREA_ID', ''),
     ],
 
     /*

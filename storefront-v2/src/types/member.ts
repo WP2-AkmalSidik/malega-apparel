@@ -12,6 +12,8 @@ export interface SavedAddressDto {
   sub_district?: string;
   postal_code?: string;
   postalCode?: string;
+  area_id?: string | null;
+  areaId?: string | null;
   street_address?: string;
   street?: string;
   courier_note?: string;
@@ -29,6 +31,7 @@ export interface SavedAddress {
   district: string;
   subDistrict: string;
   postalCode: string;
+  areaId?: string;
   streetAddress: string;
   courierNote?: string;
   isDefault: boolean;

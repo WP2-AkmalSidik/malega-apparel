@@ -125,6 +125,7 @@ export function useProductSelection(
       unitPrice,
       compareAtPrice,
       currency: product.currency,
+      weightGrams: variant.weightGrams,
       imageUrl: activeColor.images.front.url,
     });
 

@@ -18,6 +18,7 @@ export interface ProductVariant {
   isAvailable: boolean;
   priceOverride?: number;
   compareAtPrice?: number;
+  weightGrams?: number;
 }
 
 export interface ProductColorOption {

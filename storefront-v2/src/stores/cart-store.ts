@@ -15,6 +15,7 @@ export interface CartItem {
   unitPrice: number;
   compareAtPrice?: number;
   currency?: "USD" | "IDR";
+  weightGrams?: number;
   imageUrl: string;
   quantity: number;
 }

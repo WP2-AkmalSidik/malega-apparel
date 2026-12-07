@@ -39,6 +39,7 @@ interface BackofficeVariantDto {
   size?: string;
   price: number;
   compare_at_price?: number | null;
+  weight_grams?: number | null;
   available_stock?: number;
   is_in_stock?: boolean;
 }
@@ -220,6 +221,7 @@ function mapBackofficeProductToDomain(dto: BackofficeProductDto): Product {
           isAvailable: stockQty > 0,
           priceOverride: vPrice !== basePrice ? vPrice : undefined,
           compareAtPrice: vCompare && vCompare > vPrice ? vCompare : undefined,
+          weightGrams: v.weight_grams ? Number(v.weight_grams) : undefined,
         };
       });
 

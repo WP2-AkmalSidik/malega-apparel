@@ -18,6 +18,7 @@ import type {
   OrderRecord,
   PaymentCategory,
   PaymentChannel,
+  ShippingAreaOption,
   ShippingStageKey,
 } from "@/types/order";
 
@@ -42,11 +43,20 @@ export interface BackofficeShippingRateDto {
   service_code: string;
   name: string;
   cost: number;
+  original_cost?: number;
+  is_free_shipping?: boolean;
   etd: string;
   tier?: string;
   available?: boolean;
   disabled?: boolean;
   disabled_reason?: string | null;
+}
+
+export interface ShippingRatesResult {
+  rates: CourierOption[];
+  source: "biteship_live" | "fallback";
+  totalWeightGrams: number;
+  freeShippingApplied: boolean;
 }
 
 export interface BackofficePaymentMethodDto {
@@ -374,80 +384,139 @@ export const orderService = {
     return { ...DEFAULT_CHECKOUT_SETTINGS };
   },
 
+  async searchShippingAreas(query: string): Promise<{
+    source: "biteship_live" | "unavailable";
+    areas: ShippingAreaOption[];
+  }> {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      return { source: "unavailable", areas: [] };
+    }
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        source?: "biteship_live" | "unavailable";
+        data?: ShippingAreaOption[];
+      }>(`/shipping/areas?q=${encodeURIComponent(trimmed)}`);
+
+      return {
+        source: res.source === "biteship_live" ? "biteship_live" : "unavailable",
+        areas: Array.isArray(res.data) ? res.data : [],
+      };
+    } catch {
+      return { source: "unavailable", areas: [] };
+    }
+  },
+
   async getShippingRates(params: {
+    areaId?: string;
     postalCode: string;
     city: string;
     province: string;
     subtotalAfterDiscount: number;
     items: CartItem[];
     freeShippingThreshold?: number;
-  }): Promise<CourierOption[]> {
+  }): Promise<ShippingRatesResult> {
+    const cleanPostal = params.postalCode.replace(/\D/g, "").slice(0, 5);
+    const totalWeightFallback = params.items.reduce(
+      (sum, item) => sum + (item.weightGrams ?? 350) * item.quantity,
+      0,
+    );
+
     try {
       const res = await apiFetch<{
         success: boolean;
+        source?: "biteship_live" | "fallback";
+        total_weight_grams?: number;
+        free_shipping_applied?: boolean;
         data: BackofficeShippingRateDto[];
       }>("/shipping/rates", {
         method: "POST",
         body: {
-          destination_postal_code: params.postalCode || "12730",
+          destination_area_id: params.areaId?.trim() || undefined,
+          destination_postal_code: cleanPostal || "12730",
           destination_city: params.city,
+          destination_province: params.province,
+          subtotal: Math.round(params.subtotalAfterDiscount),
           items: params.items.map((i) => ({
-            weight: 350,
+            variant_id: i.variantId,
+            sku: i.sku,
+            weight: i.weightGrams ?? 350,
             quantity: i.quantity,
           })),
         },
       });
 
       if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-        return res.data.slice(0, 8).map((rate) => {
-          const mappedCode: CourierCode =
-            rate.tier === "instant"
-              ? "instant_sameday"
-              : rate.courier_code === "sicepat"
-                ? rate.tier === "priority"
-                  ? "sicepat_best"
-                  : "sicepat_reg"
-                : rate.courier_code === "jnt"
-                  ? "jnt_ez"
-                  : rate.tier === "priority"
-                    ? "jne_yes"
-                    : "jne_reg";
+        const rateSource =
+          res.source === "biteship_live" ? "biteship_live" : "fallback";
+        return {
+          source: rateSource,
+          totalWeightGrams: Number(res.total_weight_grams ?? totalWeightFallback),
+          freeShippingApplied: Boolean(res.free_shipping_applied),
+          rates: res.data.slice(0, 8).map((rate) => {
+            const mappedCode: CourierCode =
+              rate.tier === "instant"
+                ? "instant_sameday"
+                : rate.courier_code === "sicepat"
+                  ? rate.tier === "priority"
+                    ? "sicepat_best"
+                    : "sicepat_reg"
+                  : rate.courier_code === "jnt"
+                    ? "jnt_ez"
+                    : rate.tier === "priority"
+                      ? "jne_yes"
+                      : "jne_reg";
 
-          return {
-            id: rate.id,
-            code: mappedCode,
-            name: rate.courier,
-            service: rate.service,
-            etaText: rate.etd.replace(/^Estimasi tiba:\s*/i, ""),
-            baseCost: rate.cost,
-            jabodetabekOnly: rate.disabled ?? false,
-          };
-        });
+            return {
+              id: rate.id,
+              code: mappedCode,
+              courierCode: rate.courier_code,
+              serviceCode: rate.service_code,
+              name: rate.courier,
+              service: rate.service,
+              etaText: rate.etd.replace(/^Estimasi tiba:\s*/i, ""),
+              baseCost: rate.cost,
+              originalCost: rate.original_cost,
+              isFreeShipping: Boolean(rate.is_free_shipping),
+              rateSource,
+              jabodetabekOnly: rate.disabled ?? false,
+            };
+          }),
+        };
       }
     } catch {
       // Fallback to local IDR-scaled shipping table if Biteship/Backoffice is unreachable
     }
 
-    return COURIER_OPTIONS.map((opt) => {
-      const freeThreshold = params.freeShippingThreshold ?? 500000;
-      const isFree =
-        freeThreshold > 0 &&
-        params.subtotalAfterDiscount >= freeThreshold &&
-        (opt.code === "jne_reg" ||
-          opt.code === "sicepat_reg" ||
-          opt.code === "jnt_ez");
-      return {
-        ...opt,
-        id: `local-${opt.code}`,
-        baseCost: isFree
-          ? 0
-          : calculateCourierCost(
-              opt.code,
-              params.province,
-              params.subtotalAfterDiscount,
-            ),
-      };
-    });
+    const freeThreshold = params.freeShippingThreshold ?? 500000;
+    const eligible =
+      freeThreshold > 0 && params.subtotalAfterDiscount >= freeThreshold;
+    return {
+      source: "fallback",
+      totalWeightGrams: totalWeightFallback,
+      freeShippingApplied: eligible,
+      rates: COURIER_OPTIONS.map((opt) => {
+        const isFree =
+          eligible &&
+          (opt.code === "jne_reg" ||
+            opt.code === "sicepat_reg" ||
+            opt.code === "jnt_ez");
+        return {
+          ...opt,
+          id: `local-${opt.code}`,
+          isFreeShipping: isFree,
+          rateSource: "fallback",
+          baseCost: isFree
+            ? 0
+            : calculateCourierCost(
+                opt.code,
+                params.province,
+                params.subtotalAfterDiscount,
+              ),
+        };
+      }),
+    };
   },
 
   async getPaymentMethods(amount: number): Promise<PaymentChannelGroup[]> {
@@ -568,6 +637,8 @@ export const orderService = {
   async checkout(params: {
     address: IndonesianShippingAddress;
     courierName: string;
+    courierCompany?: string;
+    courierType?: string;
     shippingCost: number;
     paymentChannel: PaymentChannel;
     duitkuCode?: string;
@@ -618,8 +689,11 @@ export const orderService = {
           city: params.address.city,
           province: params.address.province,
           postal_code: params.address.postalCode,
+          area_id: params.address.areaId || undefined,
           courier_name: params.courierName,
         },
+        courier_company: params.courierCompany || undefined,
+        courier_type: params.courierType || undefined,
         shipping_total: Math.round(params.shippingCost),
         service_fee:
           1000 +

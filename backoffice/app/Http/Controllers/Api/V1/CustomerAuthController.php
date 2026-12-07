@@ -186,6 +186,8 @@ class CustomerAuthController extends Controller
             'saved_addresses.*.sub_district' => 'nullable|string|max:100',
             'saved_addresses.*.postal_code' => 'nullable|string|max:15',
             'saved_addresses.*.postalCode' => 'nullable|string|max:15',
+            'saved_addresses.*.area_id' => 'nullable|string|max:120',
+            'saved_addresses.*.areaId' => 'nullable|string|max:120',
             'saved_addresses.*.street_address' => 'nullable|string|max:500',
             'saved_addresses.*.street' => 'nullable|string|max:500',
             'saved_addresses.*.courier_note' => 'nullable|string|max:255',
@@ -767,6 +769,8 @@ class CustomerAuthController extends Controller
             'sub_district' => 'nullable|string|max:100',
             'postal_code' => 'required_without:postalCode|string|max:15',
             'postalCode' => 'required_without:postal_code|string|max:15',
+            'area_id' => 'nullable|string|max:120',
+            'areaId' => 'nullable|string|max:120',
             'street_address' => 'required_without:street|string|max:500',
             'street' => 'required_without:street_address|string|max:500',
             'courier_note' => 'nullable|string|max:255',
@@ -786,6 +790,7 @@ class CustomerAuthController extends Controller
         $recipient = trim((string) ($entry['recipient_name'] ?? $entry['name'] ?? ''));
         $street = trim((string) ($entry['street_address'] ?? $entry['street'] ?? ''));
         $postal = trim((string) ($entry['postal_code'] ?? $entry['postalCode'] ?? ''));
+        $areaId = trim((string) ($entry['area_id'] ?? $entry['areaId'] ?? ''));
         $isDefault = (bool) ($entry['is_default'] ?? $entry['isDefault'] ?? false);
         $id = trim((string) ($entry['id'] ?? $fallbackId ?? ''));
 
@@ -805,6 +810,8 @@ class CustomerAuthController extends Controller
             'sub_district' => trim((string) ($entry['sub_district'] ?? '')),
             'postal_code' => $postal,
             'postalCode' => $postal,
+            'area_id' => $areaId !== '' ? $areaId : null,
+            'areaId' => $areaId !== '' ? $areaId : null,
             'street_address' => $street,
             'street' => $street,
             'courier_note' => isset($entry['courier_note']) ? trim((string) $entry['courier_note']) : '',
