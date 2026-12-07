@@ -11,7 +11,7 @@ import { useCartStore } from "@/stores/cart-store";
 export type CategoryFilter = "all" | "tees" | "shirts" | "knitwear" | "fleece";
 
 const CATEGORIES: Array<{ value: CategoryFilter; label: string }> = [
-  { value: "all", label: "All" },
+  { value: "all", label: "Semua" },
   { value: "tees", label: "Tees" },
   { value: "shirts", label: "Shirts" },
   { value: "knitwear", label: "Knitwear" },
@@ -43,15 +43,16 @@ export function StorefrontHeader({
   const totalQty = mounted
     ? items.reduce((sum, item) => sum + item.quantity, 0)
     : 0;
-  const memberFirstName = customer?.name?.trim().split(/\s+/)[0] || "Member";
+  const memberFirstName = customer?.name?.trim().split(/\s+/)[0] || "Akun";
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full border-b border-gold/30 bg-ink/95 text-wall backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 md:flex-nowrap md:px-8 md:py-3.5">
+      <header className="sticky top-0 z-30 w-full border-b border-gold/20 bg-ink/94 text-wall backdrop-blur-md">
+        {/* Primary Topbar */}
+        <div className="mx-auto flex h-12 w-full max-w-6xl items-center justify-between gap-3 px-4 md:h-14 md:px-8">
           <Link
             href="/"
-            className="group flex items-center gap-3"
+            className="flex shrink-0 items-center transition-opacity hover:opacity-85"
             aria-label="Malega Apparel Home"
           >
             <Image
@@ -60,64 +61,15 @@ export function StorefrontHeader({
               width={1911}
               height={459}
               priority
-              className="h-8 w-auto object-contain transition-opacity group-hover:opacity-90 md:h-9"
+              className="h-6 w-auto object-contain md:h-7"
             />
-            <span className="hidden items-center gap-1.5 border-l border-gold/30 pl-3 font-mono text-[10px] uppercase tracking-widest text-gold lg:inline-flex">
-              AW26
-            </span>
           </Link>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 md:order-3">
-            <Link
-              href="/orders"
-              className="rounded-full px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider text-wall/75 transition-colors hover:text-gold-light sm:px-3 sm:text-xs"
-            >
-              Lacak
-            </Link>
-            <Link
-              href="/account"
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider transition-colors sm:px-3 sm:text-xs ${
-                isAuthenticated
-                  ? "border border-gold/40 bg-gold/15 text-gold-light hover:bg-gold/25"
-                  : "text-wall/75 hover:text-gold-light"
-              }`}
-              aria-label={isAuthenticated ? `Akun member ${customer?.name}` : "Masuk atau daftar member"}
-            >
-              {isAuthenticated && (
-                <span className="h-1.5 w-1.5 rounded-full bg-gold" />
-              )}
-              <span>{isAuthenticated ? memberFirstName : "Member"}</span>
-            </Link>
-            <Link
-              href="/bag"
-              className="hidden rounded-full px-3 py-1.5 font-mono text-xs uppercase tracking-wider text-wall/70 transition-colors hover:text-gold-light sm:inline-flex"
-            >
-              View Bag
-            </Link>
-            <button
-              id="mlg-header-bag-btn"
-              type="button"
-              onClick={openDrawer}
-              className="flex items-center gap-2 rounded-full border border-gold/45 bg-white/5 px-4 py-1.5 font-mono text-xs uppercase tracking-wider text-wall transition-all hover:border-gold hover:bg-gold/15"
-              aria-label={`Shopping bag with ${totalQty} items`}
-            >
-              <span>Bag</span>
-              <span
-                className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold transition-colors ${
-                  totalQty > 0
-                    ? "bg-gold text-ink"
-                    : "bg-wall/20 text-wall"
-                }`}
-              >
-                {totalQty}
-              </span>
-            </button>
-          </div>
-
+          {/* Desktop Minimal Category Navigation */}
           {showCategories && onCategoryChange && (
             <nav
               aria-label="Product categories"
-              className="order-3 -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:order-2 md:mx-0 md:w-auto md:overflow-visible md:px-0 md:pb-0"
+              className="hidden items-center gap-1 md:flex"
             >
               {CATEGORIES.map((cat) => {
                 const active = category === cat.value;
@@ -126,10 +78,10 @@ export function StorefrontHeader({
                     key={cat.value}
                     type="button"
                     onClick={() => onCategoryChange(cat.value)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 font-mono text-xs uppercase tracking-wider transition-all ${
+                    className={`relative rounded-full px-3 py-1.5 text-[13px] font-medium tracking-tight transition-colors ${
                       active
-                        ? "bg-gold text-ink font-semibold shadow-xs"
-                        : "text-wall/70 hover:bg-white/10 hover:text-wall"
+                        ? "bg-white/10 text-gold-light"
+                        : "text-wall/65 hover:text-wall"
                     }`}
                   >
                     {cat.label}
@@ -138,7 +90,131 @@ export function StorefrontHeader({
               })}
             </nav>
           )}
+
+          {/* Minimal Icon-Led Action Controls */}
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <Link
+              href="/orders"
+              aria-label="Lacak Pesanan"
+              title="Lacak Pesanan"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-wall/75 transition-colors hover:bg-white/10 hover:text-wall"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <path
+                  d="M21 8.5V16a2 2 0 0 1-1.1 1.79l-7 3.5a2 2 0 0 1-1.8 0l-7-3.5A2 2 0 0 1 3 16V8.5M21 8.5l-9 4.5-9-4.5M21 8.5l-9-4.5-9 4.5M12 13v8.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="hidden sm:inline">Lacak</span>
+            </Link>
+
+            <Link
+              href="/account"
+              aria-label={
+                isAuthenticated
+                  ? `Akun member ${customer?.name}`
+                  : "Masuk atau daftar member"
+              }
+              title={isAuthenticated ? customer?.name : "Akun Member"}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+                isAuthenticated
+                  ? "border border-gold/35 bg-gold/12 text-gold-light hover:bg-gold/20"
+                  : "text-wall/75 hover:bg-white/10 hover:text-wall"
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8.5" r="3.5" />
+                <path
+                  d="M5.5 19.5a6.5 6.5 0 0 1 13 0"
+                  strokeLinecap="round"
+                />
+              </svg>
+              {isAuthenticated ? (
+                <span className="max-w-[68px] truncate">{memberFirstName}</span>
+              ) : (
+                <span className="hidden sm:inline">Masuk</span>
+              )}
+            </Link>
+
+            <button
+              id="mlg-header-bag-btn"
+              type="button"
+              onClick={openDrawer}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-gold/35 bg-white/6 px-2.5 text-xs font-semibold text-wall transition-all hover:border-gold hover:bg-gold/15 sm:px-3"
+              aria-label={`Shopping bag with ${totalQty} items`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6.5 8h11l1 12h-13l1-12z"
+                  strokeLinejoin="round"
+                />
+                <path d="M9 8a3 3 0 0 1 6 0" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">Bag</span>
+              <span
+                className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums transition-colors ${
+                  totalQty > 0
+                    ? "bg-gold text-ink"
+                    : "bg-white/15 text-wall/90"
+                }`}
+              >
+                {totalQty}
+              </span>
+            </button>
+          </div>
         </div>
+
+        {/* Mobile Minimal Underline Category Bar */}
+        {showCategories && onCategoryChange && (
+          <nav
+            aria-label="Product categories mobile"
+            className="flex items-center justify-between gap-2 overflow-x-auto border-t border-white/8 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+          >
+            {CATEGORIES.map((cat) => {
+              const active = category === cat.value;
+              return (
+                <button
+                  key={cat.value}
+                  type="button"
+                  onClick={() => onCategoryChange(cat.value)}
+                  className={`relative shrink-0 py-2 text-xs font-medium transition-colors ${
+                    active ? "text-gold-light" : "text-wall/60 hover:text-wall"
+                  }`}
+                >
+                  <span>{cat.label}</span>
+                  {active && (
+                    <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-gold" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </header>
       <CartDrawer />
       <AddToBagFeedback />

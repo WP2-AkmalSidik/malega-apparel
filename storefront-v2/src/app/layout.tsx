@@ -1,25 +1,25 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Serif, Inter_Tight } from "next/font/google";
+import { Outfit, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import { GoogleAuthProvider } from "@/providers/google-auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
 
-const instrumentSerif = Instrument_Serif({
-  weight: "400",
+const outfit = Outfit({
+  weight: ["500", "600", "700"],
   subsets: ["latin"],
-  variable: "--font-instrument-serif",
+  variable: "--font-outfit",
 });
 
-const interTight = Inter_Tight({
-  weight: ["400", "500", "600"],
+const plusJakarta = Plus_Jakarta_Sans({
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
-  variable: "--font-inter-tight",
+  variable: "--font-plus-jakarta",
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
-  weight: ["500", "600"],
+const spaceGrotesk = Space_Grotesk({
+  weight: ["500", "600", "700"],
   subsets: ["latin"],
-  variable: "--font-ibm-plex-mono",
+  variable: "--font-space-grotesk",
 });
 
 export const metadata: Metadata = {
@@ -31,8 +31,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
-      className={`${instrumentSerif.variable} ${interTight.variable} ${ibmPlexMono.variable} h-full antialiased`}
+      lang="id"
+      className={`${outfit.variable} ${plusJakarta.variable} ${spaceGrotesk.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <QueryProvider>
