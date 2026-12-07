@@ -86,6 +86,19 @@ export function MobileStorefront({ products }: MobileStorefrontProps) {
     updateStep();
     window.addEventListener("resize", updateStep);
 
+    // Match desktop rail entrance: start garments right-of-center so they glide along the rail & swing naturally
+    if (reduceMotionRef.current) {
+      posRef.current = 0;
+      velRef.current = 0;
+      swingAngleRef.current = 0;
+      swingVelRef.current = 0;
+    } else {
+      posRef.current = -1.65;
+      velRef.current = 0.025;
+      swingAngleRef.current = 3.8;
+      swingVelRef.current = 0;
+    }
+
     let rafId = 0;
     let prev = performance.now();
 

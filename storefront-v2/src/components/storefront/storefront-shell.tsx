@@ -78,12 +78,12 @@ export function StorefrontShell() {
             <>
               {viewport === "desktop" ? (
                 <DesktopRailStorefront
-                  key={catalogKey}
+                  key={`d-${category}-${catalogKey}`}
                   products={data.items}
                 />
               ) : (
                 <MobileStorefront
-                  key={catalogKey}
+                  key={`m-${category}-${catalogKey}`}
                   products={data.items}
                 />
               )}
