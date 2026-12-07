@@ -463,7 +463,7 @@ export function MobileAccountPortal() {
                   </span>
                 </div>
 
-                <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {tiers.map((tier) => {
                     const isCurrent =
                       customer.membership_tier.toLowerCase() ===
@@ -471,9 +471,9 @@ export function MobileAccountPortal() {
                     return (
                       <div
                         key={tier.id}
-                        className={`flex w-[78vw] max-w-[300px] shrink-0 snap-start flex-col justify-between rounded-[22px] border p-4 ${
+                        className={`flex w-[86%] max-w-[360px] shrink-0 snap-start flex-col justify-between rounded-[22px] border p-4.5 transition-shadow ${
                           isCurrent
-                            ? "border-gold-deep bg-gold-soft/75 ring-1 ring-gold-deep"
+                            ? "border-[1.5px] border-gold-deep bg-gold-soft/80 shadow-xs"
                             : "border-[#dcd6cb] bg-wall-highlight/95"
                         }`}
                       >
@@ -519,6 +519,7 @@ export function MobileAccountPortal() {
                       </div>
                     );
                   })}
+                  <div aria-hidden="true" className="w-1 shrink-0" />
                 </div>
               </div>
             )}
